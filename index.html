@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>AP Study Notes & SAT Prep</title>
+    
+    <!-- SEO -->
+    <meta name="keywords" content="AP Notes, AP Gov, AP Government and Politics, AP Human Geography, APUSH, AP Chemistry, AP Macroeconomics, APES, AP Psychology, AP Statistics, Study Notes, High School Notes, SAT Practice, SAT Prep" />
+
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700&family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Merriweather', serif;
+            background-color: #fafafa;
+            color: #2a2a2a;
+            line-height: 1.65;
+        }
+
+        header {
+            text-align: center;
+            padding: 70px 20px;
+            background: white;
+            border-bottom: 1px solid #eee;
+        }
+
+        h1 {
+            font-family: 'Libre Baskerville', serif;
+            font-size: 2.7rem;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        h2 {
+            font-size: 1.4rem;
+            font-weight: 300;
+            color: #555;
+            margin-top: 0;
+        }
+
+        .nav-tabs {
+            display: flex;
+            justify-content: center;
+            gap: 0;
+            background: white;
+            border-bottom: 2px solid #eee;
+            padding: 0;
+            margin: 0;
+        }
+
+        .nav-tab {
+            padding: 15px 30px;
+            background: white;
+            border: none;
+            font-family: 'Libre Baskerville', serif;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.2s;
+            border-bottom: 3px solid transparent;
+        }
+
+        .nav-tab:hover {
+            background: #f5f5f5;
+        }
+
+        .nav-tab.active {
+            border-bottom: 3px solid #2a2a2a;
+            font-weight: 700;
+        }
+
+        .container {
+            width: min(950px, 90%);
+            margin: 50px auto;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .category-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 30px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            border: 1px solid #e5e5e5;
+            transition: 0.2s;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.07);
+        }
+
+        .card h3 {
+            margin-top: 0;
+            font-size: 1.35rem;
+            font-family: 'Libre Baskerville', serif;
+            font-weight: 700;
+        }
+
+        .sat-practice-container {
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            border: 1px solid #e5e5e5;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 1rem;
+        }
+
+        .form-group select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: 'Merriweather', serif;
+            font-size: 1rem;
+        }
+
+        .generate-btn {
+            background: #2a2a2a;
+            color: white;
+            padding: 15px 40px;
+            border: none;
+            border-radius: 4px;
+            font-family: 'Libre Baskerville', serif;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: 0.2s;
+            width: 100%;
+        }
+
+        .generate-btn:hover {
+            background: #000;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .generate-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .question-container {
+            margin-top: 30px;
+            padding: 30px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border: 1px solid #e5e5e5;
+        }
+
+        .question-text {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            margin-bottom: 20px;
+        }
+
+        .answer-option {
+            padding: 15px;
+            margin: 10px 0;
+            background: white;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .answer-option:hover {
+            border-color: #2a2a2a;
+            background: #f5f5f5;
+        }
+
+        .answer-option.selected {
+            border-color: #2a2a2a;
+            background: #e8e8e8;
+        }
+
+        .answer-option.correct {
+            border-color: #28a745;
+            background: #d4edda;
+        }
+
+        .answer-option.incorrect {
+            border-color: #dc3545;
+            background: #f8d7da;
+        }
+
+        .check-answer-btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            background: #2a2a2a;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        .check-answer-btn:hover {
+            background: #000;
+        }
+
+        .explanation {
+            margin-top: 20px;
+            padding: 20px;
+            background: #fff;
+            border-left: 4px solid #2a2a2a;
+            border-radius: 4px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            font-style: italic;
+            color: #666;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 35px;
+            margin-top: 60px;
+            font-size: 0.9rem;
+            color: #777;
+        }
+    </style>
+</head>
+
+<body>
+<header>
+    <h1>AP Study Notes & SAT Prep</h1>
+    <h2>The notes I made for my AP classes, free for anyone who needs them</h2>
+</header>
+
+<div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('ap-notes')">AP Notes</button>
+    <button class="nav-tab" onclick="switchTab('sat-practice')">SAT Practice</button>
+</div>
+
+<div class="container">
+    <!-- AP Notes Tab -->
+    <div id="ap-notes" class="tab-content active">
+        <h2 style="margin-bottom: 25px;">Pick a class</h2>
+
+        <div class="category-grid">
+            <a href="https://docs.google.com/document/d/1t5QQRVG8LLQEK9M9SCkqkjhANXm2_hN3p543aHWhY-8" target="_blank" class="card">
+                <h3>AP Government & Politics (U.S.)</h3>
+                <p>Founding documents, federalism, how people participate, the big SCOTUS cases, and help with FRQs.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1omrQxgDhiccKv5MB8iDbb01g2pryvIXaA2SgkxNCK_4" target="_blank" class="card">
+                <h3>AP Human Geography</h3>
+                <p>Population, migration, culture, borders and states, farming, and how cities are laid out.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1vRgzFkiVwNM8Dm5vfIiVLEO7wfMUqE91J6AglDxJ8X0" target="_blank" class="card">
+                <h3>AP U.S. History (APUSH)</h3>
+                <p>Every unit broken down, with the main themes, timelines, and tips for the DBQ.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1P-t1yqHRhRdaphFZvUh411ZgNui1pjzCwTsXoVghjVE" target="_blank" class="card">
+                <h3>AP Macroeconomics</h3>
+                <p>GDP, inflation, unemployment, fiscal and monetary policy, and trade between countries.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1W4JY3frrDKsXQFynhYe75hCosKR8EMD1ex64r7zllb0/edit?usp=sharing" target="_blank" class="card">
+                <h3>AP Environmental Science (APES)</h3>
+                <p>Ecosystems, energy flow, pollution, sustainability, and the math problems that show up on the test.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1JyXWR3zffpn2BP-7SOavzpkJBd5gwl_xiz0pzXSAm2w" target="_blank" class="card">
+                <h3>AP Chemistry</h3>
+                <p>Stoichiometry, bonding, kinetics, equilibrium, thermo, and worked-out practice problems.</p>
+            </a>
+            
+            <a href="https://docs.google.com/document/d/1zEXjl8jT_Z-9TJ4ukQxurK_BRA-aNjPJwyRDXT0zlRc" target="_blank" class="card">
+                <h3>AP Psychology</h3>
+                <p>The brain, learning, memory, development, behavior, and how psych research is done.</p>
+            </a>
+
+            <a href="https://docs.google.com/document/d/1MaeNo0dEpP64FPxTVs7A2oB9ai-P1Pmwr2M044u0Nfs" target="_blank" class="card">
+                <h3>AP Statistics</h3>
+                <p>Describing data, designing studies, probability, sampling distributions, inference, and FRQ practice.</p>
+            </a>
+        </div>
+    </div>
+
+    <!-- SAT Practice Tab -->
+<div id="sat-practice" class="tab-content">
+    <div class="sat-practice-container">
+        <h2 style="text-align: center; margin-bottom: 30px;">SAT Practice (currently down, I'm working on getting it back up)</h2>
+        <p style="text-align: center; color: #666; margin-bottom: 40px;">
+            Choose a section, topic, and difficulty and you'll get a practice question written in the style of the real SAT.
+        </p>
+
+        <div class="form-group">
+            <label for="section-select">SAT Section</label>
+            <select id="section-select" onchange="updateTopics()">
+                <option value="">-- Select a Section --</option>
+                <option value="reading-writing">Reading and Writing</option>
+                <option value="math">Math</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="topic-select">Topic</label>
+            <select id="topic-select" disabled>
+                <option value="">-- Select a Section First --</option>
+            </select>
+        </div>
+
+        <!-- NEW Difficulty Dropdown -->
+        <div class="form-group">
+            <label for="difficulty-select">Difficulty</label>
+            <select id="difficulty-select">
+                <option value="">-- Select Difficulty --</option>
+                <option value="Easy">Easy</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="Hard">Hard</option>
+            </select>
+        </div>
+
+        <button class="generate-btn" onclick="generateQuestion()" disabled id="generate-btn">
+            Generate Practice Question
+        </button>
+
+        <div id="question-display"></div>
+    </div>
+</div>
+
+<script>
+    const topics = {
+        'reading-writing': [
+            'Craft and Structure',
+            'Information and Ideas',
+            'Standard English Conventions',
+            'Expression of Ideas'
+        ],
+        'math': [
+            'Algebra',
+            'Advanced Math',
+            'Problem-Solving and Data Analysis',
+            'Geometry and Trigonometry'
+        ]
+    };
+
+    let currentQuestion = null;
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+        document.getElementById(tabName).classList.add('active');
+        event.target.classList.add('active');
+    }
+
+    function updateTopics() {
+        const section = document.getElementById('section-select').value;
+        const topicSelect = document.getElementById('topic-select');
+        const generateBtn = document.getElementById('generate-btn');
+        
+        topicSelect.innerHTML = '<option value="">-- Select a Topic --</option>';
+        
+        if (section && topics[section]) {
+            topicSelect.disabled = false;
+            topics[section].forEach(topic => {
+                const option = document.createElement('option');
+                option.value = topic.toLowerCase().replace(/\s+/g, '-');
+                option.textContent = topic;
+                topicSelect.appendChild(option);
+            });
+        } else {
+            topicSelect.disabled = true;
+        }
+        
+        // Disable generate button until all selections made
+        const difficulty = document.getElementById('difficulty-select').value;
+        generateBtn.disabled = !(topicSelect.value && difficulty);
+        document.getElementById('question-display').innerHTML = '';
+    }
+
+    document.getElementById('topic-select').addEventListener('change', updateGenerateButton);
+    document.getElementById('difficulty-select').addEventListener('change', updateGenerateButton);
+
+    function updateGenerateButton() {
+        const topic = document.getElementById('topic-select').value;
+        const difficulty = document.getElementById('difficulty-select').value;
+        const generateBtn = document.getElementById('generate-btn');
+        generateBtn.disabled = !(topic && difficulty);
+    }
+
+    async function generateQuestion() {
+        const section = document.getElementById('section-select').value;
+        const topic = document.getElementById('topic-select').value;
+        const difficulty = document.getElementById('difficulty-select').value;
+        const displayDiv = document.getElementById('question-display');
+        
+        if (!section || !topic || !difficulty) {
+            alert('Please select section, topic, and difficulty.');
+            return;
+        }
+        
+        displayDiv.innerHTML = '<div class="loading">Generating your practice question...</div>';
+        
+        // Your fetch request to the API goes here
+        // Include difficulty in the prompt to the AI
+    }
+</script>
+    
+</body>
+
+</html>
+
+
+
+
+
+
+
+
+
