@@ -162,20 +162,27 @@ def list_models(config):
 
 def pick_fallback_model(config, available):
     """If the default model was retired, choose a sensible replacement."""
+    ranked = rank_models(config, available)
+    return ranked[0] if ranked else None
+
+
+def rank_models(config, available):
+    """Text models on this key, best first (used for fallbacks and backups)."""
     text_models = [m for m in available if not re.search(
-        r"image|tts|audio|vision|embed|whisper|guard|live|veo|imagen|aqa|robotics|computer", m)]
+        r"image|tts|audio|vision|embed|whisper|guard|live|veo|imagen|aqa|robotics|computer|omni", m)]
     if config["provider"] == "gemini":
-        flash = [m for m in text_models if "flash" in m and "lite" not in m] or text_models
-        # newest version number first, stable before preview/exp
-        flash.sort(key=lambda m: ([int(x) for x in re.findall(r"\d+", m)[:2]],
+        flash = [m for m in text_models if "flash" in m] or text_models
+        # full flash before lite, newest version first, stable before preview/exp
+        flash.sort(key=lambda m: ("lite" not in m,
+                                  [int(x) for x in re.findall(r"\d+", m)[:2]],
                                   "preview" not in m and "exp" not in m), reverse=True)
-        return flash[0] if flash else None
+        return flash
     if config["provider"] == "groq":
+        ranked = []
         for want in ("llama-3.3-70b", "gpt-oss-120b", "llama", "qwen"):
-            for m in text_models:
-                if want in m:
-                    return m
-    return text_models[0] if text_models else None
+            ranked += [m for m in text_models if want in m and m not in ranked]
+        return ranked + [m for m in text_models if m not in ranked]
+    return text_models
 
 
 def check_key(config):
@@ -206,14 +213,18 @@ RETRY_WAITS = [5, 15, 30]   # seconds to wait before each retry
 RETRY_STATUSES = {429, 500, 502, 503, 504}   # "busy" / "server error" codes
 
 
-def post_with_retry(url, **kwargs):
-    """POST, retrying a few times if the server is slow, busy or unreachable."""
-    attempts = len(RETRY_WAITS) + 1
+def post_with_retry(url, waits=RETRY_WAITS, **kwargs):
+    """POST, retrying a few times if the server is slow, busy or unreachable.
+
+    Returns (response, problem). response is None if the server never answered.
+    """
+    attempts = len(waits) + 1
+    r, problem = None, ""
     for attempt in range(1, attempts + 1):
         try:
             r = requests.post(url, timeout=90, **kwargs)
             if r.status_code not in RETRY_STATUSES:
-                return r
+                return r, ""
             problem = "busy" if r.status_code in (429, 503) else f"having trouble (error {r.status_code})"
         except requests.Timeout:
             r, problem = None, "taking too long to answer"
@@ -222,20 +233,16 @@ def post_with_retry(url, **kwargs):
 
         if attempt == attempts:
             break
-        wait = RETRY_WAITS[attempt - 1]
+        wait = waits[attempt - 1]
         print(f"The AI server is {problem}. Trying again in {wait} seconds "
               f"(attempt {attempt + 1} of {attempts})...")
         time.sleep(wait)
-
-    if r is not None:
-        return r   # let the caller report the final error code
-    sys.exit(f"The AI server is still {problem} after {attempts} tries. "
-             "Wait a few minutes and run the program again.")
+    return r, problem
 
 
-def ask_ai(config, prompt, retried=False):
+def request_data(config, model, prompt):
     data = {
-        "model": config["model"],
+        "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 4000,
         "temperature": 0.5,
@@ -243,8 +250,45 @@ def ask_ai(config, prompt, retried=False):
     if config["provider"] == "gemini":
         # Newer Gemini models "think" first, which eats into max_tokens.
         data["reasoning_effort"] = "low"
-    r = post_with_retry(config["base_url"] + "/chat/completions",
-                        headers=headers(config), json=data)
+    return data
+
+
+def is_overloaded(r):
+    return r is None or r.status_code in (500, 502, 503, 504)
+
+
+def try_backup_models(config, prompt, max_backups=4):
+    """The main model is overloaded: try other models once each."""
+    try:
+        backups = [m for m in rank_models(config, list_models(config)) if m != config["model"]]
+    except requests.RequestException:
+        return None
+    print(f"'{config['model']}' is overloaded right now, so trying backup models.")
+    for model in backups[:max_backups]:
+        print(f"  Trying '{model}'...")
+        r, _ = post_with_retry(config["base_url"] + "/chat/completions", waits=[],
+                               headers=headers(config), json=request_data(config, model, prompt))
+        if r is not None and r.ok:
+            print()
+            return r
+    return None
+
+
+def ask_ai(config, prompt, retried=False):
+    r, problem = post_with_retry(config["base_url"] + "/chat/completions",
+                                 headers=headers(config),
+                                 json=request_data(config, config["model"], prompt))
+    if is_overloaded(r):
+        backup = try_backup_models(config, prompt)
+        if backup is not None:
+            r = backup
+        elif r is None:
+            sys.exit(f"The AI server is still {problem} after several tries, and no backup "
+                     "model answered. Wait a few minutes and run the program again.")
+        else:
+            sys.exit("The AI service is overloaded right now (error "
+                     f"{r.status_code}), and no backup model answered. "
+                     "Wait a few minutes and run the program again.")
     if r.status_code == 404 and not retried:
         # The model was retired: switch to a current one and try once more.
         replacement = suggested_model(r.text)
