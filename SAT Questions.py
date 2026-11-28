@@ -1,12 +1,221 @@
+"""
+SAT practice question generator.
+
+Works with any AI provider that speaks the OpenAI "chat completions" format:
+  - Groq   (free, recommended)      https://console.groq.com/keys
+  - Gemini (free tier)              https://aistudio.google.com/apikey
+  - OpenAI (paid)                   https://platform.openai.com/api-keys
+  - Any other OpenAI-compatible API (enter its URL yourself)
+
+The first time you run it, it walks you through getting a key and pasting it in.
+The key is saved in your home folder (NOT in this repo), so it never gets uploaded
+to GitHub. Run with --reset to forget the saved key and pick a provider again.
+"""
+
+import json
 import os
+import re
+import sys
+from pathlib import Path
+
 import requests
 
+CONFIG_FILE = Path.home() / ".sat_questions_config.json"
 
-api_endpoint = "https://api.openai.com/v1/responses"
-api_key = os.environ["OPENAI_API_KEY"]
+PROVIDERS = {
+    "groq": {
+        "name": "Groq (free, recommended)",
+        "base_url": "https://api.groq.com/openai/v1",
+        "env_var": "GROQ_API_KEY",
+        "model": "llama-3.3-70b-versatile",
+        "key_page": "https://console.groq.com/keys",
+        "steps": [
+            "Go to https://console.groq.com/keys",
+            "Sign in (a Google account works) - it's free, no credit card needed.",
+            'Click "Create API Key", type any name (e.g. SAT), and click Submit.',
+            'Click "Copy" next to the key. Groq only shows it once!',
+        ],
+    },
+    "gemini": {
+        "name": "Google Gemini (free tier)",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "env_var": "GEMINI_API_KEY",
+        "model": "gemini-2.5-flash",
+        "key_page": "https://aistudio.google.com/apikey",
+        "steps": [
+            "Go to https://aistudio.google.com/apikey",
+            "Sign in with your Google account and accept the terms.",
+            'Click "Create API key" (pick or create any project if asked).',
+            "Click the copy icon next to the key that appears.",
+        ],
+    },
+    "openai": {
+        "name": "OpenAI (paid - needs billing set up)",
+        "base_url": "https://api.openai.com/v1",
+        "env_var": "OPENAI_API_KEY",
+        "model": "gpt-4.1-mini",
+        "key_page": "https://platform.openai.com/api-keys",
+        "steps": [
+            "Go to https://platform.openai.com/api-keys",
+            "Sign in and add a payment method under Settings > Billing.",
+            'Click "Create new secret key", give it a name, and click Create.',
+            'Click "Copy". OpenAI only shows it once!',
+        ],
+    },
+}
 
 
-def generate_SAT_question(section, topic, difficulty):
+# ---------------------------------------------------------------- setup -----
+
+def load_config():
+    if CONFIG_FILE.exists():
+        try:
+            return json.loads(CONFIG_FILE.read_text())
+        except (OSError, json.JSONDecodeError):
+            pass
+    return None
+
+
+def save_config(config):
+    CONFIG_FILE.write_text(json.dumps(config, indent=2))
+    print(f"\nSaved! Your key is stored in {CONFIG_FILE}")
+    print("(That's outside the repo, so it won't be uploaded to GitHub.)\n")
+
+
+def config_from_env():
+    """Use a key that's already set as an environment variable, if any."""
+    for provider_id, p in PROVIDERS.items():
+        key = os.environ.get(p["env_var"])
+        if key:
+            return {"provider": provider_id, "base_url": p["base_url"],
+                    "model": p["model"], "api_key": key.strip()}
+    return None
+
+
+def setup():
+    print("=" * 60)
+    print(" SAT Question Generator - first-time setup")
+    print("=" * 60)
+    print("This program needs an AI API key to write questions.")
+    print("Groq and Gemini are both FREE. Which one do you want to use?\n")
+
+    choices = list(PROVIDERS) + ["other"]
+    for i, provider_id in enumerate(choices, 1):
+        label = PROVIDERS[provider_id]["name"] if provider_id != "other" \
+            else "Other (any OpenAI-compatible API)"
+        print(f"  {i}. {label}")
+
+    while True:
+        pick = input("\nType a number and press Enter [1]: ").strip() or "1"
+        if pick.isdigit() and 1 <= int(pick) <= len(choices):
+            provider_id = choices[int(pick) - 1]
+            break
+        print("Please type one of the numbers above.")
+
+    if provider_id == "other":
+        base_url = input("API base URL (e.g. https://api.example.com/v1): ").strip().rstrip("/")
+        model = input("Model name: ").strip()
+        print("\nGet an API key from that provider's website and copy it.")
+    else:
+        p = PROVIDERS[provider_id]
+        base_url, model = p["base_url"], p["model"]
+        print(f"\nHow to get your {p['name'].split(' (')[0]} API key:")
+        for n, step in enumerate(p["steps"], 1):
+            print(f"  {n}. {step}")
+
+    print("\nNow paste the key below.")
+    print("  (To paste in a terminal: right-click, or press Ctrl+V / Ctrl+Shift+V)")
+    while True:
+        api_key = input("API key: ").strip().strip('"').strip("'")
+        if len(api_key) >= 20 and " " not in api_key:
+            break
+        print("That doesn't look like a full key - copy it again and paste the whole thing.")
+
+    config = {"provider": provider_id, "base_url": base_url,
+              "model": model, "api_key": api_key}
+
+    # Check the key works before saving it.
+    print("\nChecking your key...")
+    ok, message = check_key(config)
+    if not ok:
+        print(f"Problem: {message}")
+        print("Run the program again to retry.")
+        sys.exit(1)
+    print("Key works!")
+    save_config(config)
+    return config
+
+
+# ------------------------------------------------------------ API calls -----
+
+def headers(config):
+    return {"Content-Type": "application/json",
+            "Authorization": "Bearer " + config["api_key"]}
+
+
+def list_models(config):
+    r = requests.get(config["base_url"] + "/models", headers=headers(config), timeout=30)
+    r.raise_for_status()
+    return [m["id"].removeprefix("models/") for m in r.json().get("data", [])]
+
+
+def pick_fallback_model(config, available):
+    """If the default model was retired, choose a sensible replacement."""
+    text_models = [m for m in available if not re.search(
+        r"image|tts|audio|vision|embed|whisper|guard|live|veo|imagen|aqa|robotics|computer", m)]
+    if config["provider"] == "gemini":
+        flash = [m for m in text_models if "flash" in m and "lite" not in m] or text_models
+        # newest version number first, stable before preview/exp
+        flash.sort(key=lambda m: ([int(x) for x in re.findall(r"\d+", m)[:2]],
+                                  "preview" not in m and "exp" not in m), reverse=True)
+        return flash[0] if flash else None
+    if config["provider"] == "groq":
+        for want in ("llama-3.3-70b", "gpt-oss-120b", "llama", "qwen"):
+            for m in text_models:
+                if want in m:
+                    return m
+    return text_models[0] if text_models else None
+
+
+def check_key(config):
+    try:
+        available = list_models(config)
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code in (400, 401, 403):
+            return False, "the API rejected that key. Make sure you copied the whole thing."
+        return False, f"the API returned an error: {e}"
+    except requests.RequestException as e:
+        return False, f"couldn't reach the API ({e}). Check your internet connection."
+
+    if available and config["model"] not in available:
+        replacement = pick_fallback_model(config, available)
+        if replacement:
+            print(f"(Model '{config['model']}' isn't available, using '{replacement}' instead.)")
+            config["model"] = replacement
+    return True, ""
+
+
+def ask_ai(config, prompt):
+    data = {
+        "model": config["model"],
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1500,
+        "temperature": 0.5,
+    }
+    r = requests.post(config["base_url"] + "/chat/completions",
+                      headers=headers(config), json=data, timeout=120)
+    if r.status_code in (401, 403):
+        sys.exit("Your API key was rejected. Run:  python \"SAT Questions.py\" --reset")
+    if r.status_code == 429:
+        sys.exit("Rate limit hit (too many requests). Wait a minute and try again.")
+    if not r.ok:
+        sys.exit(f"API error {r.status_code}: {r.text[:500]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+# ------------------------------------------------------------- SAT part -----
+
+def generate_SAT_question(config, section, topic, difficulty):
     prompt = f"""
     You are an SAT test writer. Create one original SAT-style question from the section "{section}"
     and the topic "{topic}".
@@ -32,25 +241,31 @@ def generate_SAT_question(section, topic, difficulty):
     Correct Answer
     Explanation
     """
-
-    request_headers = {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + api_key,
-    }
-
-    request_data = {
-        "model": "gpt-4.1-mini",
-        "input": prompt,
-        "max_output_tokens": 750,
-        "temperature": 0.5,
-    }
-
-    response = requests.post(api_endpoint, headers=request_headers, json=request_data)
-
-    response_text = response.json()["output"][0]["content"][0]["text"]
-    return response_text
+    return ask_ai(config, prompt)
 
 
-question = generate_SAT_question("Reading and Writing","Information and Ideas","Hard")
+def main():
+    if "--reset" in sys.argv:
+        if CONFIG_FILE.exists():
+            CONFIG_FILE.unlink()
+        print("Saved key removed.\n")
 
-print(question)
+    config = config_from_env() or load_config()
+    if config is None:
+        config = setup()
+    else:
+        # Make sure the key still works and the model hasn't been retired.
+        old_model = config["model"]
+        ok, message = check_key(config)
+        if not ok:
+            sys.exit(f"Problem: {message}\nRun:  python \"SAT Questions.py\" --reset")
+        if config["model"] != old_model and load_config() is not None:
+            CONFIG_FILE.write_text(json.dumps(config, indent=2))
+
+    print(f"Using {config['provider']} ({config['model']}). Writing a question...\n")
+    question = generate_SAT_question(config, "Reading and Writing", "Information and Ideas", "Hard")
+    print(question)
+
+
+if __name__ == "__main__":
+    main()
