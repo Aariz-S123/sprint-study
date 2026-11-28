@@ -42,6 +42,7 @@ import requests
 HOME = Path.home()
 CONFIG_FILE = HOME / ".sat_questions_config.json"
 EXAMPLES_FILE = HOME / ".sat_questions_examples.txt"
+BANK_FILE = HOME / ".sat_questions_bank.json"     # example problems sorted by category
 HISTORY_FILE = HOME / ".sat_questions_history.json"
 LOG_FILE = HOME / ".sat_questions_error.log"
 
@@ -233,6 +234,28 @@ def split_examples(text):
     return [p.strip() for p in parts if len(p.strip()) > 20]
 
 
+def load_bank():
+    """Example problems by category: {section: {topic: [{difficulty, skill, text}]}}."""
+    data = read_json(BANK_FILE, {})
+    return {s: t for s, t in data.items() if s in SECTIONS and isinstance(t, dict)}
+
+
+def bank_examples(bank, section, topic, difficulty, n=4, max_chars=5000):
+    """Pick examples from this category, mostly at the chosen difficulty."""
+    import random
+    pool = list(bank.get(section, {}).get(topic, []))
+    random.shuffle(pool)
+    same = [e for e in pool if e.get("difficulty") == difficulty]
+    other = [e for e in pool if e.get("difficulty") != difficulty]
+    picked, total = [], 0
+    for e in same[:max(2, n - len(other))] + other:
+        if len(picked) >= n or total + len(e["text"]) > max_chars:
+            continue
+        picked.append(e["text"])
+        total += len(e["text"])
+    return picked
+
+
 def remember_question(section, question):
     history = read_json(HISTORY_FILE, [])
     first_line = " ".join(question.split())[:200]
@@ -360,12 +383,12 @@ def adjust_for_error(data, error_text):
     return False
 
 
-def send(cfg, model, prompt):
+def send(cfg, model, prompt, effort="low"):
     """One attempt with one model. Returns (response or None, problem)."""
     data = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": 4000, "temperature": 0.8, "stream": True}
     if cfg["provider"] == "gemini":
-        data["reasoning_effort"] = "low"
+        data["reasoning_effort"] = effort
     r = None
     for _ in range(4):
         try:
@@ -414,10 +437,10 @@ def suggested_model(error_text):
     return m.group(1).rstrip(".") if m else None
 
 
-def ask_ai(cfg, prompt, on_text, on_status=lambda s: None):
+def ask_ai(cfg, prompt, on_text, on_status=lambda s: None, effort="low"):
     """Stream an answer, handling retired, busy and rate-limited models."""
     model = cfg["model"]
-    r, problem = send(cfg, model, prompt)
+    r, problem = send(cfg, model, prompt, effort)
 
     if r is not None and r.status_code == 404:
         replacement = suggested_model(r.text)
@@ -430,7 +453,7 @@ def ask_ai(cfg, prompt, on_text, on_status=lambda s: None):
             on_status(f"'{model}' was retired, switching to '{replacement}'...")
             cfg["model"] = model = replacement
             save_config(cfg)
-            r, problem = send(cfg, model, prompt)
+            r, problem = send(cfg, model, prompt, effort)
 
     if r is None or r.status_code in BUSY_STATUSES:
         try:
@@ -439,13 +462,13 @@ def ask_ai(cfg, prompt, on_text, on_status=lambda s: None):
             backups = []
         for backup in backups:
             on_status(f"'{model}' is busy, trying '{backup}'...")
-            b, _ = send(cfg, backup, prompt)
+            b, _ = send(cfg, backup, prompt, effort)
             if b is not None and b.ok:
                 return read_stream(b, on_text)
         for wait in RETRY_WAITS:
             on_status(f"Still busy. Trying again in {wait} seconds...")
             time.sleep(wait)
-            r, problem = send(cfg, model, prompt)
+            r, problem = send(cfg, model, prompt, effort)
             if r is not None and r.status_code not in BUSY_STATUSES:
                 break
         if r is None:
@@ -463,9 +486,22 @@ def ask_ai(cfg, prompt, on_text, on_status=lambda s: None):
     return read_stream(r, on_text)
 
 
+def solve_check(cfg, question):
+    """Ask the AI to solve a question on its own. Returns 'A'-'D', 'NONE' or None."""
+    prompt = ("Solve this SAT question carefully, step by step, checking your arithmetic. Then, on the "
+              "last line, write exactly FINAL: followed by the single letter of the correct choice, or "
+              "FINAL: NONE if no choice is correct.\n\n" + question)
+    try:
+        text, _ = ask_ai(cfg, prompt, lambda p: None, effort="medium")
+    except ApiError:
+        return None
+    found = re.findall(r"FINAL\W*\(?\s*([A-D]|NONE)\b", text.upper())
+    return found[-1] if found else None
+
+
 # ---------------------------------------------------------- the prompt -----
 
-def build_prompt(section, topic, difficulty, examples, recent):
+def build_prompt(section, topic, difficulty, examples, recent, bank=()):
     lines = [f'You are an expert SAT test writer. Write ONE new, original SAT-style '
              f'multiple-choice question for the "{section}" section.']
     if topic not in (ANY_TOPIC, LIKE_EXAMPLES):
@@ -491,6 +527,16 @@ def build_prompt(section, topic, difficulty, examples, recent):
         for i, ex in enumerate(shown, 1):
             lines.append(f"\n--- Example {i} ---\n{ex}")
         lines.append("--- End of examples ---")
+
+    if bank:
+        lines.append(f"\nHere are real SAT question-bank problems from this exact category ({topic}). "
+                     "Match their style, wording, structure, skill and difficulty closely, but write a "
+                     "completely NEW question with a new passage, new numbers and new answer choices. "
+                     "Never copy or lightly reword them. If an example mentions a figure, write a "
+                     "question that doesn't need one.")
+        for i, ex in enumerate(bank, 1):
+            lines.append(f"\n--- Bank example {i} ---\n{ex}")
+        lines.append("--- End of bank examples ---")
 
     if recent:
         lines.append("\nThe student has already seen questions starting like this, so write "
@@ -814,6 +860,12 @@ def run_app():
                                                  activebackground=CARD, fg=TEXT,
                                                  command=self.refresh_topics)
             self.examples_check.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            self.bank = load_bank()
+            self.use_bank = tk.BooleanVar(value=bool(self.bank))
+            self.bank_check = tk.Checkbutton(ctl, variable=self.use_bank, bg=CARD,
+                                             activebackground=CARD, fg=TEXT)
+            self.bank_check.grid(row=3, column=0, columnspan=3, sticky="w")
+            self.topic.bind("<<ComboboxSelected>>", lambda e: self.refresh_bank_label())
             self.gen_btn = ttk.Button(ctl, text="New question", style="Accent.TButton",
                                       command=self.generate)
             self.gen_btn.grid(row=0, column=3, rowspan=2, sticky="e", padx=(10, 0))
@@ -935,6 +987,21 @@ def run_app():
             old = self.topic.get()
             self.topic.config(values=topics)
             self.topic.set(old if old in topics else topics[0])
+            self.refresh_bank_label()
+
+        def refresh_bank_label(self):
+            if not hasattr(self, "bank_check"):
+                return
+            section, topic = self.section.get(), self.topic.get()
+            cats = self.bank.get(section, {})
+            n = len(cats.get(topic, [])) if topic in SECTIONS[section] else sum(map(len, cats.values()))
+            if n:
+                self.bank_check.config(state="normal", text=f"Use the SAT question bank "
+                                       f"({n} real example{'s' if n != 1 else ''} for this "
+                                       f"{'topic' if topic in SECTIONS[section] else 'section'})")
+            else:
+                self.bank_check.config(state="disabled", text="Use the SAT question bank "
+                                       "(no examples saved for this topic)")
 
         def open_settings(self, first_time=False):
             dlg = SettingsDialog(self, first_time)
@@ -954,14 +1021,22 @@ def run_app():
                     return
             section, topic, difficulty = self.section.get(), self.topic.get(), self.difficulty.get()
             examples = self.examples if self.use_examples.get() else []
-            prompt = build_prompt(section, topic, difficulty, examples, recent_questions(section))
+            bank = []
+            if self.use_bank.get() and topic != LIKE_EXAMPLES:
+                if topic == ANY_TOPIC:   # pick a real category so the examples match it
+                    import random
+                    topic = random.choice([t for t in SECTIONS[section]
+                                           if self.bank.get(section, {}).get(t)] or SECTIONS[section])
+                bank = bank_examples(self.bank, section, topic, difficulty)
+            prompt = build_prompt(section, topic, difficulty, examples, recent_questions(section), bank)
 
             self.gen_btn.config(state="disabled")
             self.set_answer_controls(False)
             self.current = None
             self.write("")
-            self.set_status(f"Writing a {difficulty.lower()} {section} question with "
-                            f"{self.cfg['model']}...")
+            about = topic if topic in SECTIONS[section] else section
+            self.set_status(f"Writing a {difficulty.lower()} {about} question with {self.cfg['model']}"
+                            + (f", based on {len(bank)} question-bank examples" if bank else "") + "...")
             started = time.time()
             shown = [0]          # how much of the question text is on screen
             buffer = []
@@ -978,8 +1053,22 @@ def run_app():
                     shown[0] = len(visible)
 
             def work():
-                return ask_ai(self.cfg, prompt, on_text,
-                              lambda s: self.call(self.set_status, s))
+                status = lambda s: self.call(self.set_status, s)
+                for attempt in range(1, 4):
+                    full, cut_off = ask_ai(self.cfg, prompt, on_text, status)
+                    _, letter, _ = split_answer(full)
+                    if section != "Math" or not letter or cut_off:
+                        return full, cut_off, None
+                    # Math: have the AI solve its own question separately to catch mistakes.
+                    status("Double-checking the answer...")
+                    if solve_check(self.cfg, split_answer(full)[0]) == letter:
+                        return full, cut_off, True
+                    if attempt < 3:
+                        status("The answer didn't check out, so writing a new question...")
+                        buffer.clear()
+                        shown[0] = 0
+                        self.call(self.write, "")
+                return full, cut_off, False
 
             def done(result, err):
                 self.gen_btn.config(state="normal")
@@ -988,7 +1077,7 @@ def run_app():
                     if not buffer:
                         self.write("Couldn't write a question.\n\n" + str(err))
                     return
-                full, cut_off = result
+                full, cut_off, verified = result
                 question, letter, explanation = split_answer(full)
                 self.write(question)
                 if cut_off:
@@ -999,7 +1088,11 @@ def run_app():
                 if not letter:
                     for b in self.choice_btns:
                         b.config(state="disabled")
-                self.set_status(f"Done in {time.time() - started:.0f} seconds with {self.cfg['model']}.")
+                note = {True: " Answer double-checked.",
+                        False: " Warning: the answer couldn't be double-checked, so it may be wrong.",
+                        None: ""}[verified]
+                self.set_status(f"Done in {time.time() - started:.0f} seconds with "
+                                f"{self.cfg['model']}.{note}", BAD if verified is False else MUTED)
 
             self.in_background(work, done)
 

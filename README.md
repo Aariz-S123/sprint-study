@@ -2,8 +2,18 @@
 
 Notes for AP/AICE classes, plus a free **SAT Practice Generator** app that writes new SAT-style practice questions with AI.
 
-- **Website:** open `index.html` for the AP/AICE notes.
+- **Website:** open `index.html` for the AP/AICE notes and the online SAT Practice tab.
 - **SAT Practice app:** `SAT Questions.py`. Setup steps are below.
+
+## SAT Practice on the website
+
+The website's **SAT Practice** tab writes questions right in the browser, with math formatted in LaTeX (rendered by KaTeX).
+
+1. Open the **SAT Practice** tab.
+2. Under **Step 1: Connect a free AI key**, get a free key from [Groq](https://console.groq.com/keys) or [Gemini](https://aistudio.google.com/apikey), paste it in, and click **Save key**.
+3. Pick a section, topic and difficulty, then click **Generate Practice Question**. Choose an answer and click **Check answer**.
+
+Each visitor uses their own key. It's saved only in their browser and sent only to the AI provider they pick, never to this website.
 
 ---
 
@@ -91,7 +101,9 @@ Your key is saved in your user folder (`.sat_questions_config.json`), **not** in
 1. Choose a **Section**, **Topic** and **Difficulty**, then click **New question**.
 2. Pick **A**, **B**, **C** or **D**, then click **Check answer**. Or click **Show answer** to skip to the explanation.
 3. **My example problems:** paste SAT problems you already have, or click **Load from file…** to load `.txt` files. Put a line with `---` between problems. With **"Base new questions on my example problems"** ticked, new questions copy their style, format and difficulty, with new content.
-4. **API key:** switch to a different key or provider at any time.
+4. **SAT question bank:** if a `.sat_questions_bank.json` file is in your user folder, the app bases each question on real question-bank examples from the same category and difficulty. Untick **"Use the SAT question bank"** to turn this off. The file isn't included in this repo because the questions are College Board's copyrighted material.
+5. **Math answers are double-checked:** for Math questions, the AI also solves its own question separately. If the answers don't match, the app writes a new question.
+6. **API key:** switch to a different key or provider at any time.
 
 ### Useful commands
 

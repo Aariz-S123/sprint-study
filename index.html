@@ -11,6 +11,11 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700&family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
 
+    <!-- KaTeX: renders the LaTeX math in SAT questions -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
     <style>
         body {
             margin: 0;
@@ -242,6 +247,87 @@
             color: #666;
         }
 
+        .key-panel {
+            border: 1px solid #e5e5e5;
+            border-radius: 8px;
+            padding: 15px 20px;
+            margin-bottom: 30px;
+            background: #fcfcfc;
+        }
+
+        .key-panel summary {
+            cursor: pointer;
+            font-weight: 700;
+            font-family: 'Libre Baskerville', serif;
+        }
+
+        .key-body ol {
+            padding-left: 20px;
+        }
+
+        .key-body input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-family: monospace;
+        }
+
+        .key-actions {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .key-actions .check-answer-btn {
+            margin-top: 0;
+        }
+
+        .key-status, .sat-status {
+            color: #666;
+            font-size: 0.95rem;
+        }
+
+        .key-note {
+            color: #777;
+            font-size: 0.85rem;
+        }
+
+        .link-btn {
+            background: none;
+            border: none;
+            color: #555;
+            text-decoration: underline;
+            cursor: pointer;
+            font-size: 0.95rem;
+            margin-left: 12px;
+        }
+
+        .question-text, .explanation-text, .answer-option {
+            white-space: pre-wrap;
+        }
+
+        .question-text.streaming {
+            color: #444;
+        }
+
+        .explanation-text {
+            margin-top: 10px;
+            line-height: 1.7;
+        }
+
+        .katex {
+            font-size: 1.08em;
+        }
+
+        .katex-display {
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+
         .footer {
             text-align: center;
             padding: 35px;
@@ -314,63 +400,113 @@
     <!-- SAT Practice Tab -->
 <div id="sat-practice" class="tab-content">
     <div class="sat-practice-container">
-        <h2 style="text-align: center; margin-bottom: 30px;">SAT Practice (currently down, I'm working on getting it back up)</h2>
-        <p style="text-align: center; color: #666; margin-bottom: 40px;">
-            Choose a section, topic, and difficulty and you'll get a practice question written in the style of the real SAT.
+        <h2 style="text-align: center; margin-bottom: 10px;">SAT Practice</h2>
+        <p style="text-align: center; color: #666; margin-bottom: 30px;">
+            Choose a section, topic, and difficulty and you'll get a new practice question written in the style of the real SAT.
         </p>
+
+        <!-- API key -->
+        <details class="key-panel" id="key-panel">
+            <summary id="key-summary">Step 1: Connect a free AI key</summary>
+            <div class="key-body">
+                <p>Questions are written by an AI, so you need your own API key. It's free and takes about a minute:</p>
+                <ol>
+                    <li><strong>Groq (fastest):</strong> go to <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>, sign in, click <em>Create API Key</em>, then <em>Copy</em>.</li>
+                    <li><strong>or Google Gemini:</strong> go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, sign in, click <em>Create API key</em>, then copy it.</li>
+                    <li>Paste the key below and click <em>Save key</em>.</li>
+                </ol>
+                <div class="form-group">
+                    <label for="provider-select">Provider</label>
+                    <select id="provider-select"></select>
+                </div>
+                <div class="form-group">
+                    <label for="key-input">API key</label>
+                    <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+                </div>
+                <div class="key-actions">
+                    <button class="check-answer-btn" type="button" onclick="saveKey()">Save key</button>
+                    <button class="link-btn" type="button" onclick="forgetKey()">Forget key</button>
+                    <span id="key-status" class="key-status"></span>
+                </div>
+                <p class="key-note">Your key is saved only in this browser and is sent only to the AI provider you pick, never to this website.</p>
+            </div>
+        </details>
 
         <div class="form-group">
             <label for="section-select">SAT Section</label>
             <select id="section-select" onchange="updateTopics()">
-                <option value="">-- Select a Section --</option>
-                <option value="reading-writing">Reading and Writing</option>
-                <option value="math">Math</option>
+                <option value="Reading and Writing">Reading and Writing</option>
+                <option value="Math">Math</option>
             </select>
         </div>
 
         <div class="form-group">
             <label for="topic-select">Topic</label>
-            <select id="topic-select" disabled>
-                <option value="">-- Select a Section First --</option>
-            </select>
+            <select id="topic-select"></select>
         </div>
 
-        <!-- NEW Difficulty Dropdown -->
         <div class="form-group">
             <label for="difficulty-select">Difficulty</label>
             <select id="difficulty-select">
-                <option value="">-- Select Difficulty --</option>
                 <option value="Easy">Easy</option>
                 <option value="Medium" selected>Medium</option>
                 <option value="Hard">Hard</option>
             </select>
         </div>
 
-        <button class="generate-btn" onclick="generateQuestion()" disabled id="generate-btn">
+        <button class="generate-btn" onclick="generateQuestion()" id="generate-btn">
             Generate Practice Question
         </button>
+        <p id="sat-status" class="sat-status"></p>
 
         <div id="question-display"></div>
+        <p id="score" class="sat-status"></p>
     </div>
 </div>
 
 <script>
+    // ---------------------------------------------------------------
+    // SAT practice: runs entirely in the visitor's browser with their
+    // own API key (saved in localStorage). Math is written in LaTeX by
+    // the AI and rendered with KaTeX.
+    // ---------------------------------------------------------------
     const topics = {
-        'reading-writing': [
-            'Craft and Structure',
-            'Information and Ideas',
-            'Standard English Conventions',
-            'Expression of Ideas'
+        'Reading and Writing': ['Information and Ideas', 'Craft and Structure',
+                                'Expression of Ideas', 'Standard English Conventions'],
+        'Math': ['Algebra', 'Advanced Math', 'Problem-Solving and Data Analysis',
+                 'Geometry and Trigonometry']
+    };
+    const ANY_TOPIC = 'Any topic';
+
+    const PROVIDERS = {
+        groq:       { name: 'Groq (free, fastest)', base: 'https://api.groq.com/openai/v1',
+                      model: 'llama-3.3-70b-versatile', prefixes: ['gsk_'] },
+        gemini:     { name: 'Google Gemini (free)', base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+                      model: 'gemini-3.1-flash-lite', prefixes: ['AIza', 'AQ.'] },
+        openrouter: { name: 'OpenRouter (some free models)', base: 'https://openrouter.ai/api/v1',
+                      model: 'google/gemma-4-31b-it:free', prefixes: ['sk-or-'] },
+        anthropic:  { name: 'Anthropic Claude', base: 'https://api.anthropic.com/v1',
+                      model: 'claude-haiku-5-5', prefixes: ['sk-ant-'],
+                      headers: { 'anthropic-version': '2023-06-01',
+                                 'anthropic-dangerous-direct-browser-access': 'true' } },
+        mistral:    { name: 'Mistral (free tier)', base: 'https://api.mistral.ai/v1',
+                      model: 'mistral-small-latest', prefixes: [] },
+        openai:     { name: 'OpenAI', base: 'https://api.openai.com/v1',
+                      model: 'gpt-4.1-mini', prefixes: ['sk-proj-', 'sk-'] }
+    };
+
+    const KATEX_OPTIONS = {
+        delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '\\(', right: '\\)', display: false }
         ],
-        'math': [
-            'Algebra',
-            'Advanced Math',
-            'Problem-Solving and Data Analysis',
-            'Geometry and Trigonometry'
-        ]
+        throwOnError: false
     };
 
     let currentQuestion = null;
+    let selectedLetter = null;
+    let examplesByTopic = null;   // optional sat_examples.json next to this page
 
     function switchTab(tabName) {
         document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
@@ -382,55 +518,431 @@
     function updateTopics() {
         const section = document.getElementById('section-select').value;
         const topicSelect = document.getElementById('topic-select');
-        const generateBtn = document.getElementById('generate-btn');
-        
-        topicSelect.innerHTML = '<option value="">-- Select a Topic --</option>';
-        
-        if (section && topics[section]) {
-            topicSelect.disabled = false;
-            topics[section].forEach(topic => {
-                const option = document.createElement('option');
-                option.value = topic.toLowerCase().replace(/\s+/g, '-');
-                option.textContent = topic;
-                topicSelect.appendChild(option);
-            });
-        } else {
-            topicSelect.disabled = true;
-        }
-        
-        // Disable generate button until all selections made
-        const difficulty = document.getElementById('difficulty-select').value;
-        generateBtn.disabled = !(topicSelect.value && difficulty);
-        document.getElementById('question-display').innerHTML = '';
+        topicSelect.innerHTML = '';
+        [ANY_TOPIC, ...topics[section]].forEach(t => {
+            const option = document.createElement('option');
+            option.value = t;
+            option.textContent = t;
+            topicSelect.appendChild(option);
+        });
     }
 
-    document.getElementById('topic-select').addEventListener('change', updateGenerateButton);
-    document.getElementById('difficulty-select').addEventListener('change', updateGenerateButton);
+    // ---------------- key handling ----------------
+    function detectProvider(key) {
+        let best = null, bestLen = -1;
+        for (const [id, p] of Object.entries(PROVIDERS)) {
+            for (const pre of p.prefixes) {
+                if (key.startsWith(pre) && pre.length > bestLen) { best = id; bestLen = pre.length; }
+            }
+        }
+        return best;
+    }
 
-    function updateGenerateButton() {
-        const topic = document.getElementById('topic-select').value;
-        const difficulty = document.getElementById('difficulty-select').value;
-        const generateBtn = document.getElementById('generate-btn');
-        generateBtn.disabled = !(topic && difficulty);
+    function getSettings() {
+        const key = localStorage.getItem('satKey');
+        const provider = localStorage.getItem('satProvider');
+        if (!key || !PROVIDERS[provider]) return null;
+        return { key, provider, model: localStorage.getItem('satModel') || PROVIDERS[provider].model };
+    }
+
+    function setKeyStatus(text, ok) {
+        const el = document.getElementById('key-status');
+        el.textContent = text;
+        el.style.color = ok ? '#28a745' : '#dc3545';
+    }
+
+    function refreshKeyPanel() {
+        const s = getSettings();
+        const summary = document.getElementById('key-summary');
+        if (s) {
+            summary.textContent = `AI key connected: ${PROVIDERS[s.provider].name} (click to change)`;
+            document.getElementById('key-panel').open = false;
+        } else {
+            summary.textContent = 'Step 1: Connect a free AI key';
+            document.getElementById('key-panel').open = true;
+        }
+    }
+
+    function headersFor(provider, key) {
+        return Object.assign({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+                             PROVIDERS[provider].headers || {});
+    }
+
+    async function listModels(s) {
+        const r = await fetch(PROVIDERS[s.provider].base + '/models', { headers: headersFor(s.provider, s.key) });
+        if (!r.ok) { const e = new Error('models ' + r.status); e.status = r.status; throw e; }
+        const data = await r.json();
+        return (data.data || data.models || []).map(m => String(m.id || m.name || '').replace(/^models\//, ''));
+    }
+
+    async function saveKey() {
+        const key = document.getElementById('key-input').value.trim().replace(/^["']|["']$/g, '');
+        let provider = document.getElementById('provider-select').value;
+        if (key.length < 20 || /\s/.test(key)) {
+            setKeyStatus("That doesn't look like a full key. Copy it again.", false);
+            return;
+        }
+        if (provider === 'auto') provider = detectProvider(key);
+        if (!provider) {
+            setKeyStatus("Couldn't tell which provider this key is from. Pick it in the Provider list.", false);
+            return;
+        }
+        setKeyStatus('Checking the key...', true);
+        try {
+            await listModels({ key, provider });
+        } catch (e) {
+            if (e.status === 400 || e.status === 401 || e.status === 403) {
+                setKeyStatus('The provider rejected that key. Make sure you copied all of it.', false);
+                return;
+            }
+            // Some providers don't allow listing models from a browser; the key may still work.
+        }
+        localStorage.setItem('satKey', key);
+        localStorage.setItem('satProvider', provider);
+        localStorage.removeItem('satModel');
+        document.getElementById('key-input').value = '';
+        setKeyStatus('Saved! You can generate questions now.', true);
+        refreshKeyPanel();
+    }
+
+    function forgetKey() {
+        ['satKey', 'satProvider', 'satModel'].forEach(k => localStorage.removeItem(k));
+        setKeyStatus('Key removed from this browser.', true);
+        refreshKeyPanel();
+    }
+
+    // ---------------- prompt ----------------
+    function recentQuestions(section) {
+        const h = JSON.parse(localStorage.getItem('satHistory') || '[]');
+        return h.filter(x => x.section === section).slice(-8).map(x => x.start);
+    }
+
+    function rememberQuestion(section, text) {
+        const h = JSON.parse(localStorage.getItem('satHistory') || '[]');
+        h.push({ section, start: text.replace(/\s+/g, ' ').slice(0, 200) });
+        localStorage.setItem('satHistory', JSON.stringify(h.slice(-40)));
+    }
+
+    function buildPrompt(section, topic, difficulty) {
+        const lines = [`You are an expert SAT test writer. Write ONE new, original SAT-style multiple-choice question for the "${section}" section.`];
+        lines.push(topic === ANY_TOPIC ? `Pick any topic from: ${topics[section].join(', ')}.` : `Topic: "${topic}".`);
+        lines.push(`Difficulty: ${difficulty}. Easy = straightforward, few traps. Medium = plausible distractors, some reasoning. Hard = subtle distinctions, close answer choices, deeper reasoning.`);
+
+        const examples = examplesFor(section, topic);
+        if (examples.length) {
+            lines.push('\nHere are example problems in this category. Match their style, format, length and difficulty, but use a completely NEW passage, numbers and answer choices. Never copy or lightly reword an example.');
+            examples.forEach((ex, i) => lines.push(`\n--- Example ${i + 1} ---\n${ex}`));
+            lines.push('--- End of examples ---');
+        }
+        const recent = recentQuestions(section);
+        if (recent.length) {
+            lines.push('\nThe student has already seen questions starting like this, so write something clearly different:\n' + recent.map(q => '- ' + q).join('\n'));
+        }
+        lines.push(`
+Rules: exactly 4 answer choices A-D, one correct. Any people and studies in a passage should be invented, not presented as real research.
+Math formatting: write ALL math (variables, expressions, equations, fractions, exponents, roots, units with numbers) in LaTeX. Use \\( ... \\) for inline math and \\[ ... \\] for equations on their own line. Never use single $ signs for math; write money as plain text like 25 dollars or $25 without LaTeX. No markdown symbols like ** or #.
+
+Use EXACTLY this layout, including the marker lines:
+QUESTION:
+<passage if needed, then the question>
+A) <choice>
+B) <choice>
+C) <choice>
+D) <choice>
+ANSWER: <single letter>
+EXPLANATION:
+<step-by-step: why the right answer is right and why each other choice is wrong>`);
+        return lines.join('\n');
+    }
+
+    function examplesFor(section, topic) {
+        if (!examplesByTopic || !examplesByTopic[section]) return [];
+        const bySection = examplesByTopic[section];
+        let pool = topic === ANY_TOPIC ? Object.values(bySection).flat() : (bySection[topic] || []);
+        pool = pool.slice().sort(() => Math.random() - 0.5);
+        const picked = [];
+        let total = 0;
+        for (const ex of pool) {
+            if (picked.length >= 4 || total + ex.length > 6000) break;
+            picked.push(ex);
+            total += ex.length;
+        }
+        return picked;
+    }
+
+    // ---------------- calling the AI ----------------
+    function rankModels(provider, current, models) {
+        const text = models.filter(m => m && !/image|tts|audio|vision|embed|whisper|guard|live|veo|imagen|aqa|robotics|computer|omni|moderation|transcribe|realtime|dall-e|search|ocr|rerank/i.test(m));
+        if (provider === 'gemini') {
+            const nums = m => (m.match(/\d+/g) || []).slice(0, 2).map(Number);
+            const flash = text.filter(m => m.includes('flash'));
+            const wantLite = current.includes('lite');
+            return flash.sort((a, b) => {
+                const la = a.includes('lite') === wantLite, lb = b.includes('lite') === wantLite;
+                if (la !== lb) return la ? -1 : 1;
+                const na = nums(a), nb = nums(b);
+                for (let i = 0; i < 2; i++) if ((na[i] || 0) !== (nb[i] || 0)) return (nb[i] || 0) - (na[i] || 0);
+                return (a.includes('preview') ? 1 : 0) - (b.includes('preview') ? 1 : 0);
+            });
+        }
+        if (provider === 'openrouter') return text.filter(m => m.endsWith(':free')).concat(text.filter(m => !m.endsWith(':free')));
+        return text;
+    }
+
+    async function send(s, model, prompt) {
+        const body = { model, messages: [{ role: 'user', content: prompt }],
+                       max_tokens: 4000, temperature: 0.8, stream: true };
+        if (s.provider === 'gemini') body.reasoning_effort = 'low';
+        for (let i = 0; i < 4; i++) {
+            let r;
+            try {
+                r = await fetch(PROVIDERS[s.provider].base + '/chat/completions',
+                                { method: 'POST', headers: headersFor(s.provider, s.key), body: JSON.stringify(body) });
+            } catch (e) {
+                return { error: "Couldn't reach the AI service. Check your internet connection." };
+            }
+            if (r.status === 400 || r.status === 422) {
+                const t = (await r.clone().text()).toLowerCase();
+                if ('reasoning_effort' in body && t.includes('reasoning')) { delete body.reasoning_effort; continue; }
+                if ('max_tokens' in body && t.includes('max_completion_tokens')) { body.max_completion_tokens = body.max_tokens; delete body.max_tokens; continue; }
+                if ('temperature' in body && t.includes('temperature')) { delete body.temperature; continue; }
+            }
+            return { response: r };
+        }
+        return { error: 'The AI service rejected the request.' };
+    }
+
+    async function readStream(r, onText) {
+        let full = '';
+        const type = r.headers.get('Content-Type') || '';
+        if (!type.includes('event-stream')) {
+            const data = await r.json();
+            full = data.choices[0].message.content || '';
+            onText(full);
+            return full;
+        }
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            for (const line of lines) {
+                if (!line.startsWith('data:')) continue;
+                const payload = line.slice(5).trim();
+                if (payload === '[DONE]') return full;
+                try {
+                    const piece = ((JSON.parse(payload).choices || [{}])[0].delta || {}).content || '';
+                    if (piece) { full += piece; onText(full); }
+                } catch (e) { /* ignore partial lines */ }
+            }
+        }
+        return full;
+    }
+
+    async function askAI(s, prompt, onText, onStatus) {
+        const busy = [429, 500, 502, 503, 504, 529];
+        let { response: r, error } = await send(s, s.model, prompt);
+        if (error) throw new Error(error);
+
+        if (r.status === 404 || busy.includes(r.status)) {
+            let backups = [];
+            try { backups = rankModels(s.provider, s.model, await listModels(s)).filter(m => m !== s.model).slice(0, 4); }
+            catch (e) { /* no model list available */ }
+            for (const m of backups) {
+                onStatus(`${s.model} is busy or unavailable, trying ${m}...`);
+                const b = await send(s, m, prompt);
+                if (b.response && b.response.ok) {
+                    if (r.status === 404) localStorage.setItem('satModel', m);   // old model retired
+                    return readStream(b.response, onText);
+                }
+            }
+        }
+        if (r.status === 401 || r.status === 403) throw new Error('Your API key was rejected. Open the key panel above and paste it again.');
+        if (r.status === 429) throw new Error("You've hit this provider's usage limit. Wait a few minutes and try again.");
+        if (busy.includes(r.status)) throw new Error('The AI service is overloaded right now. Wait a minute and try again.');
+        if (!r.ok) throw new Error(`AI error ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        return readStream(r, onText);
+    }
+
+    // ---------------- parsing and display ----------------
+    const ANSWER_RE = /\n[ \t*#]*(?:correct\s+)?answer[ \t*]*:/i;
+
+    function splitAnswer(text) {
+        const t = '\n' + text;
+        const m = t.match(ANSWER_RE);
+        if (!m) return { question: text.trim(), letter: null, explanation: '' };
+        let question = t.slice(0, m.index).trim().replace(/^\**question\**\s*:\s*/i, '');
+        const rest = t.slice(m.index + m[0].length);
+        const letterMatch = rest.match(/^[\s*(]*([A-D])\b/);
+        const parts = rest.split(/explanation[ \t*]*:/i);
+        const explanation = (parts.length > 1 ? parts.slice(1).join('') : rest).replace(/\*\*/g, '').trim();
+        return { question: question.replace(/\*\*/g, ''), letter: letterMatch ? letterMatch[1] : null, explanation };
+    }
+
+    function splitChoices(question) {
+        const lines = question.split('\n');
+        const choices = {};
+        const stem = [];
+        let last = null;
+        for (const line of lines) {
+            const m = line.match(/^\s*\(?([A-D])[).]\s*(.*)$/);
+            if (m && !(m[1] in choices)) { choices[m[1]] = m[2]; last = m[1]; }
+            else if (last && line.trim() && Object.keys(choices).length < 4) { choices[last] += ' ' + line.trim(); }
+            else if (!last) { stem.push(line); }
+        }
+        return { stem: stem.join('\n').trim(), choices };
+    }
+
+    function tidyMath(text) {
+        // Display equations get their own spacing, so drop the blank lines around them.
+        return text.replace(/\s*\n\s*\\\[/g, '\\[').replace(/\\\]\s*\n\s*/g, '\\]');
+    }
+
+    function renderMath(el) {
+        if (window.renderMathInElement) renderMathInElement(el, KATEX_OPTIONS);
+    }
+
+    function showQuestion(parsed) {
+        const display = document.getElementById('question-display');
+        const { stem, choices } = splitChoices(parsed.question);
+        display.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'question-container';
+        const q = document.createElement('div');
+        q.className = 'question-text';
+        q.textContent = tidyMath(stem);
+        box.appendChild(q);
+        for (const letter of 'ABCD') {
+            if (!(letter in choices)) continue;
+            const opt = document.createElement('div');
+            opt.className = 'answer-option';
+            opt.dataset.letter = letter;
+            opt.textContent = `${letter}) ${choices[letter]}`;
+            opt.onclick = () => selectAnswer(letter);
+            box.appendChild(opt);
+        }
+        const btn = document.createElement('button');
+        btn.className = 'check-answer-btn';
+        btn.id = 'check-btn';
+        btn.textContent = 'Check answer';
+        btn.disabled = true;
+        btn.onclick = checkAnswer;
+        box.appendChild(btn);
+        const reveal = document.createElement('button');
+        reveal.className = 'link-btn';
+        reveal.textContent = 'Show answer';
+        reveal.onclick = () => checkAnswer(true);
+        box.appendChild(reveal);
+        display.appendChild(box);
+        renderMath(box);
+    }
+
+    function selectAnswer(letter) {
+        if (!currentQuestion || currentQuestion.answered) return;
+        selectedLetter = letter;
+        document.querySelectorAll('.answer-option').forEach(o =>
+            o.classList.toggle('selected', o.dataset.letter === letter));
+        document.getElementById('check-btn').disabled = false;
+    }
+
+    function checkAnswer(reveal) {
+        if (!currentQuestion || currentQuestion.answered) return;
+        currentQuestion.answered = true;
+        const correct = currentQuestion.letter;
+        document.querySelectorAll('.answer-option').forEach(o => {
+            o.classList.remove('selected');
+            if (o.dataset.letter === correct) o.classList.add('correct');
+            else if (o.dataset.letter === selectedLetter) o.classList.add('incorrect');
+        });
+        const box = document.querySelector('.question-container');
+        const exp = document.createElement('div');
+        exp.className = 'explanation';
+        const head = document.createElement('strong');
+        if (reveal === true || !selectedLetter) {
+            head.textContent = `Answer: ${correct || '(see explanation)'}`;
+        } else {
+            const right = selectedLetter === correct;
+            head.textContent = right ? `Correct! The answer is ${correct}.` : `Not quite. You picked ${selectedLetter}; the answer is ${correct}.`;
+            head.style.color = right ? '#28a745' : '#dc3545';
+            const score = JSON.parse(localStorage.getItem('satScore') || '{"right":0,"total":0}');
+            score.total += 1;
+            if (right) score.right += 1;
+            localStorage.setItem('satScore', JSON.stringify(score));
+            showScore();
+        }
+        const body = document.createElement('div');
+        body.className = 'explanation-text';
+        body.textContent = tidyMath(currentQuestion.explanation || '(no explanation given)');
+        exp.appendChild(head);
+        exp.appendChild(body);
+        box.appendChild(exp);
+        renderMath(exp);
+        document.getElementById('check-btn').disabled = true;
+    }
+
+    function showScore() {
+        const s = JSON.parse(localStorage.getItem('satScore') || '{"right":0,"total":0}');
+        document.getElementById('score').textContent = s.total ? `Score: ${s.right}/${s.total}` : '';
     }
 
     async function generateQuestion() {
+        const s = getSettings();
+        const status = document.getElementById('sat-status');
+        if (!s) {
+            document.getElementById('key-panel').open = true;
+            setKeyStatus('Paste an API key first (free from Groq or Gemini).', false);
+            document.getElementById('key-panel').scrollIntoView({ behavior: 'smooth' });
+            return;
+        }
         const section = document.getElementById('section-select').value;
         const topic = document.getElementById('topic-select').value;
         const difficulty = document.getElementById('difficulty-select').value;
-        const displayDiv = document.getElementById('question-display');
-        
-        if (!section || !topic || !difficulty) {
-            alert('Please select section, topic, and difficulty.');
-            return;
+        const btn = document.getElementById('generate-btn');
+        const display = document.getElementById('question-display');
+
+        btn.disabled = true;
+        currentQuestion = null;
+        selectedLetter = null;
+        status.textContent = `Writing a ${difficulty.toLowerCase()} ${section} question...`;
+        display.innerHTML = '<div class="question-container"><div class="question-text streaming" id="stream-box"></div></div>';
+        const started = Date.now();
+
+        try {
+            const full = await askAI(s, buildPrompt(section, topic, difficulty), text => {
+                // Show the question as it's written, but keep the answer hidden.
+                const box = document.getElementById('stream-box');
+                if (box) box.textContent = splitAnswer(text).question;
+            }, msg => { status.textContent = msg; });
+            const parsed = splitAnswer(full);
+            currentQuestion = parsed;
+            rememberQuestion(section, parsed.question);
+            showQuestion(parsed);
+            status.textContent = `Done in ${Math.round((Date.now() - started) / 1000)} seconds.`;
+        } catch (e) {
+            display.innerHTML = '';
+            status.textContent = e.message;
+        } finally {
+            btn.disabled = false;
         }
-        
-        displayDiv.innerHTML = '<div class="loading">Generating your practice question...</div>';
-        
-        // Your fetch request to the API goes here
-        // Include difficulty in the prompt to the AI
     }
+
+    // ---------------- start-up ----------------
+    (function init() {
+        const sel = document.getElementById('provider-select');
+        sel.innerHTML = '<option value="auto">Auto-detect from my key</option>' +
+            Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}">${p.name}</option>`).join('');
+        updateTopics();
+        refreshKeyPanel();
+        showScore();
+        fetch('sat_examples.json').then(r => r.ok ? r.json() : null)
+            .then(data => { examplesByTopic = data; }).catch(() => {});
+    })();
 </script>
+
     
 </body>
 
