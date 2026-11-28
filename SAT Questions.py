@@ -40,7 +40,7 @@ PROVIDERS = {
         "name": "Google Gemini (free tier)",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "env_var": "GEMINI_API_KEY",
-        "model": "gemini-2.5-flash",
+        "model": "gemini-3.8-flash",
         "key_page": "https://aistudio.google.com/apikey",
         "steps": [
             "Go to https://aistudio.google.com/apikey",
@@ -195,22 +195,50 @@ def check_key(config):
     return True, ""
 
 
-def ask_ai(config, prompt):
+def suggested_model(error_text):
+    """Some APIs name a replacement in the error, e.g. 'use models/gemini-3.8-flash'."""
+    m = re.search(r"use (?:models/)?([\w.\-]+)", error_text)
+    return m.group(1) if m else None
+
+
+def ask_ai(config, prompt, retried=False):
     data = {
         "model": config["model"],
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 1500,
+        "max_tokens": 4000,
         "temperature": 0.5,
     }
+    if config["provider"] == "gemini":
+        # Newer Gemini models "think" first, which eats into max_tokens.
+        data["reasoning_effort"] = "low"
     r = requests.post(config["base_url"] + "/chat/completions",
                       headers=headers(config), json=data, timeout=120)
+    if r.status_code == 404 and not retried:
+        # The model was retired: switch to a current one and try once more.
+        replacement = suggested_model(r.text)
+        if not replacement:
+            try:
+                available = [m for m in list_models(config) if m != config["model"]]
+                replacement = pick_fallback_model(config, available)
+            except requests.RequestException:
+                replacement = None
+        if replacement:
+            print(f"(Model '{config['model']}' was retired, switching to '{replacement}'.)\n")
+            config["model"] = replacement
+            if load_config() is not None:
+                CONFIG_FILE.write_text(json.dumps(config, indent=2))
+            return ask_ai(config, prompt, retried=True)
     if r.status_code in (401, 403):
         sys.exit("Your API key was rejected. Run:  python \"SAT Questions.py\" --reset")
     if r.status_code == 429:
         sys.exit("Rate limit hit (too many requests). Wait a minute and try again.")
     if not r.ok:
         sys.exit(f"API error {r.status_code}: {r.text[:500]}")
-    return r.json()["choices"][0]["message"]["content"]
+    choice = r.json()["choices"][0]
+    text = choice["message"]["content"] or ""
+    if choice.get("finish_reason") == "length":
+        text += "\n\n[The answer was cut off because it hit the length limit.]"
+    return text
 
 
 # ------------------------------------------------------------- SAT part -----
