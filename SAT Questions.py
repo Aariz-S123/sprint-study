@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -201,6 +202,37 @@ def suggested_model(error_text):
     return m.group(1) if m else None
 
 
+RETRY_WAITS = [5, 15, 30]   # seconds to wait before each retry
+RETRY_STATUSES = {429, 500, 502, 503, 504}   # "busy" / "server error" codes
+
+
+def post_with_retry(url, **kwargs):
+    """POST, retrying a few times if the server is slow, busy or unreachable."""
+    attempts = len(RETRY_WAITS) + 1
+    for attempt in range(1, attempts + 1):
+        try:
+            r = requests.post(url, timeout=90, **kwargs)
+            if r.status_code not in RETRY_STATUSES:
+                return r
+            problem = "busy" if r.status_code in (429, 503) else f"having trouble (error {r.status_code})"
+        except requests.Timeout:
+            r, problem = None, "taking too long to answer"
+        except requests.ConnectionError:
+            r, problem = None, "unreachable (check your internet)"
+
+        if attempt == attempts:
+            break
+        wait = RETRY_WAITS[attempt - 1]
+        print(f"The AI server is {problem}. Trying again in {wait} seconds "
+              f"(attempt {attempt + 1} of {attempts})...")
+        time.sleep(wait)
+
+    if r is not None:
+        return r   # let the caller report the final error code
+    sys.exit(f"The AI server is still {problem} after {attempts} tries. "
+             "Wait a few minutes and run the program again.")
+
+
 def ask_ai(config, prompt, retried=False):
     data = {
         "model": config["model"],
@@ -211,8 +243,8 @@ def ask_ai(config, prompt, retried=False):
     if config["provider"] == "gemini":
         # Newer Gemini models "think" first, which eats into max_tokens.
         data["reasoning_effort"] = "low"
-    r = requests.post(config["base_url"] + "/chat/completions",
-                      headers=headers(config), json=data, timeout=120)
+    r = post_with_retry(config["base_url"] + "/chat/completions",
+                        headers=headers(config), json=data)
     if r.status_code == 404 and not retried:
         # The model was retired: switch to a current one and try once more.
         replacement = suggested_model(r.text)
@@ -231,7 +263,8 @@ def ask_ai(config, prompt, retried=False):
     if r.status_code in (401, 403):
         sys.exit("Your API key was rejected. Run:  python \"SAT Questions.py\" --reset")
     if r.status_code == 429:
-        sys.exit("Rate limit hit (too many requests). Wait a minute and try again.")
+        sys.exit("Rate limit hit (too many requests), even after retrying. "
+                 "Wait a few minutes and try again.")
     if not r.ok:
         sys.exit(f"API error {r.status_code}: {r.text[:500]}")
     choice = r.json()["choices"][0]
