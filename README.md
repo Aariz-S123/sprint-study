@@ -41,11 +41,13 @@ winget install Python.Python.3.12
 
 Or download it from [python.org/downloads](https://www.python.org/downloads/). On the first installer screen, tick **"Add python.exe to PATH"**. Close and reopen PowerShell afterwards.
 
-### 2. Install the one library it needs (one time)
+### 2. Install the libraries it needs (one time)
 
 ```powershell
-pip install requests
+pip install requests matplotlib
 ```
+
+`matplotlib` draws the math as properly formatted formulas (fractions, exponents, square roots). Without it, the app still works and shows math as plain symbols like `x²` and `√(16)`.
 
 ### 3. Download this project (one time)
 
@@ -130,7 +132,8 @@ $env:SAT_MODEL = "gemini-3.6-flash"; python "SAT Questions.py"
 | Problem | Fix |
 |---|---|
 | `python is not recognized` | Install Python (step 1), tick **"Add python.exe to PATH"**, and reopen PowerShell. |
-| `ModuleNotFoundError: No module named 'requests'` | Run `pip install requests`. |
+| `ModuleNotFoundError: No module named 'requests'` | Run `pip install requests matplotlib`. |
+| Math shows as plain symbols instead of formatted formulas | Run `pip install matplotlib`, then restart the app. |
 | `can't open file 'SAT Questions.py'` | You're in the wrong folder. `cd` into the folder that contains `SAT Questions.py` (run `dir` to check). |
 | The window doesn't appear | Run `python "SAT Questions.py" --here` to see the error. Details are also saved in `.sat_questions_error.log` in your user folder. |
 | "Your API key was rejected" | Click **API key** in the app and paste the key again. Make sure you copied all of it. |
