@@ -543,9 +543,12 @@ def build_prompt(section, topic, difficulty, examples, recent, bank=()):
                      "something clearly different:\n" + "\n".join(f"- {q}" for q in recent))
 
     lines.append("""
-Rules: exactly 4 answer choices A-D, one correct. Plain text only, no LaTeX or $...$ math
-markup, no markdown symbols like ** or #. Any facts, people and studies in a passage
-should be invented or clearly generic, not presented as real research.
+Rules: exactly 4 answer choices A-D, one correct. No markdown symbols like ** or #. Any facts,
+people and studies in a passage should be invented or clearly generic, not presented as real
+research.
+Math formatting: write ALL math (variables, expressions, equations, fractions, exponents, roots,
+angles, segments) in LaTeX. Use \\( ... \\) for inline math and \\[ ... \\] for an equation on its
+own line. Never use single $ signs for math; write money as plain text like $25.
 
 Use EXACTLY this layout, including the marker lines:
 QUESTION:
@@ -595,6 +598,84 @@ def remove_repeated_choices(question):
                 end += 1
             lines = lines[:second] + lines[end:]
     return "\n".join(lines).rstrip()
+
+
+# ------------------------------------------------------------ LaTeX math -----
+# The AI writes math in LaTeX. The window draws each formula as an image with
+# matplotlib's math renderer; without matplotlib it falls back to readable symbols.
+
+MATH_RE = re.compile(r"\\\[(.+?)\\\]|\$\$(.+?)\$\$|\\\((.+?)\\\)", re.S)
+
+
+def split_math(text):
+    """Split text into ("text" | "inline" | "display", content) pieces."""
+    pos = 0
+    for m in MATH_RE.finditer(text):
+        if m.start() > pos:
+            yield "text", text[pos:m.start()]
+        if m.group(3) is not None:
+            yield "inline", m.group(3)
+        else:
+            yield "display", m.group(1) if m.group(1) is not None else m.group(2)
+        pos = m.end()
+    if pos < len(text):
+        yield "text", text[pos:]
+
+
+def tex_for_mathtext(tex):
+    """Adapt common LaTeX to what matplotlib's math renderer understands."""
+    for a, b in [(r"\\le(?![a-zA-Z])", r"\\leq"), (r"\\ge(?![a-zA-Z])", r"\\geq"),
+                 (r"\\ne(?![a-zA-Z])", r"\\neq"), (r"\\[dt]frac", r"\\frac"),
+                 (r"\\textbf\{", r"\\mathbf{"), (r"\\operatorname\{", r"\\mathrm{"),
+                 (r"\\degree", r"^\\circ"), (r"\\left|\\right", ""), (r"\\displaystyle", "")]:
+        tex = re.sub(a, b, tex)
+    tex = re.sub(r"\\(?:text|mbox)\{([^}]*)\}",
+                 lambda m: r"\mathrm{" + m.group(1).replace(" ", r"\ ") + "}", tex)
+    return " ".join(tex.split())
+
+
+SUPERSCRIPTS = str.maketrans("0123456789+-n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ")
+UNICODE_MATH = {
+    "leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "neq": "≠", "ne": "≠", "times": "×",
+    "cdot": "·", "div": "÷", "pm": "±", "pi": "π", "theta": "θ", "alpha": "α", "beta": "β",
+    "Delta": "Δ", "angle": "∠", "circ": "°", "degree": "°", "infty": "∞", "approx": "≈",
+    "sqrt": "√", "triangle": "△", "parallel": "∥", "perp": "⊥", "mid": "|", "lt": "<", "gt": ">",
+}
+
+
+def latex_to_unicode(text):
+    """Turn LaTeX math into readable plain text (used while streaming, or without matplotlib)."""
+    def convert(tex):
+        tex = re.sub(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", tex)
+        tex = re.sub(r"\(([A-Za-z0-9.]+)\)/\(([A-Za-z0-9.]+)\)", r"\1/\2", tex)
+        tex = re.sub(r"\\sqrt\{([^{}]*)\}", r"√(\1)", tex)
+        tex = re.sub(r"\\overline\{([^{}]*)\}", lambda m: "".join(c + "\u0305" for c in m.group(1)), tex)
+        tex = re.sub(r"\\(?:text|mathrm|mbox|mathbf)\{([^{}]*)\}", r"\1", tex)
+        tex = re.sub(r"\^\{([0-9+\-n]+)\}|\^([0-9n])",
+                     lambda m: (m.group(1) or m.group(2)).translate(SUPERSCRIPTS), tex)
+        tex = re.sub(r"\\([A-Za-z]+)", lambda m: UNICODE_MATH.get(m.group(1), m.group(1)), tex)
+        tex = tex.replace("\\,", " ").replace("\\;", " ").replace("\\ ", " ").replace("\\%", "%")
+        tex = tex.replace("\\$", "$").replace("\\{", "{").replace("\\}", "}")
+        return tex.replace("{", "").replace("}", "").replace("^", "^")
+    return "".join(convert(c) if kind != "text" else c for kind, c in split_math(text))
+
+
+_math_cache = {}
+
+
+def render_tex_png(tex, dpi, display, color):
+    """Draw one formula to PNG bytes (raises if matplotlib is missing or can't parse it)."""
+    key = (tex, dpi, display, color)
+    if key not in _math_cache:
+        import io
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        from matplotlib.mathtext import math_to_image
+        from matplotlib.font_manager import FontProperties
+        buf = io.BytesIO()
+        math_to_image("$" + tex_for_mathtext(tex) + "$", buf, dpi=dpi, format="png", color=color,
+                      prop=FontProperties(size=13 if display else 11, math_fontfamily="dejavuserif"))
+        _math_cache[key] = buf.getvalue()
+    return _math_cache[key]
 
 
 # ------------------------------------------------------------------- GUI -----
@@ -901,6 +982,15 @@ def run_app():
             self.out.tag_config("good", foreground=GOOD, font=("Segoe UI", 12, "bold"))
             self.out.tag_config("bad", foreground=BAD, font=("Segoe UI", 12, "bold"))
             self.out.tag_config("head", font=("Segoe UI", 11, "bold"))
+            self.out.tag_config("display", justify="center", spacing1=6, spacing3=6)
+            self.math_images = []
+            # Load the math renderer in the background so the first question isn't slowed down.
+            def warm_up():
+                try:
+                    render_tex_png("x^2", 96, False, TEXT)
+                except Exception:
+                    pass        # no matplotlib: math falls back to readable symbols
+            threading.Thread(target=warm_up, daemon=True).start()
             self.out.config(state="disabled")
 
             self.current = None
@@ -950,7 +1040,44 @@ def run_app():
             self.out.config(state="normal")
             if clear:
                 self.out.delete("1.0", "end")
+                self.math_images = []
             self.out.insert("end", text, tag)
+            self.out.see("end") if not clear else self.out.see("1.0")
+            self.out.config(state="disabled")
+
+        def write_math(self, text, tag=None, clear=True):
+            """Write text, drawing LaTeX math as formatted formulas."""
+            import base64
+            self.out.config(state="normal")
+            if clear:
+                self.out.delete("1.0", "end")
+                self.math_images = []
+            dpi = int(self.winfo_fpixels("1i"))
+            after_display = False
+            for kind, content in split_math(text):
+                if kind == "text":
+                    if after_display and content.startswith("\n"):
+                        content = content[1:]       # the equation already ended its line
+                    self.out.insert("end", content, tag)
+                    after_display = False
+                    continue
+                after_display = kind == "display"
+                try:
+                    png = render_tex_png(content.strip(), dpi, kind == "display", TEXT)
+                    img = tk.PhotoImage(data=base64.b64encode(png))
+                except Exception:
+                    self.out.insert("end", latex_to_unicode("\\(" + content + "\\)"), tag)
+                    continue
+                self.math_images.append(img)        # keep a reference or Tk drops it
+                if kind == "display":
+                    if self.out.get("end-2c") != "\n":
+                        self.out.insert("end", "\n")
+                    start = self.out.index("end-1c")
+                    self.out.image_create("end", image=img, align="center")
+                    self.out.tag_add("display", start)
+                    self.out.insert("end", "\n", "display")
+                else:
+                    self.out.image_create("end", image=img, align="center")
             self.out.see("end") if not clear else self.out.see("1.0")
             self.out.config(state="disabled")
 
@@ -1049,7 +1176,8 @@ def run_app():
                 # the "ANSWER:" marker is split across pieces.
                 visible = q if letter or ANSWER_RE.search("\n" + full) else q[:max(0, len(q) - 12)]
                 if len(visible) > shown[0]:
-                    self.call(self.write, visible[shown[0]:], None, False)
+                    # While streaming, show math as readable symbols; it's drawn properly at the end.
+                    self.call(self.write, latex_to_unicode(visible))
                     shown[0] = len(visible)
 
             def work():
@@ -1079,7 +1207,7 @@ def run_app():
                     return
                 full, cut_off, verified = result
                 question, letter, explanation = split_answer(full)
-                self.write(question)
+                self.write_math(question)
                 if cut_off:
                     self.write("\n\n[The answer was cut off. Try again.]", "bad", False)
                 remember_question(section, question)
@@ -1113,9 +1241,8 @@ def run_app():
             else:
                 self.out.insert("end", f"Answer: {letter or '(see explanation)'}\n", "head")
             self.out.insert("end", "\nExplanation\n", "head")
-            self.out.insert("end", self.current["explanation"] or "(no explanation given)")
             self.out.config(state="disabled")
-            self.out.see("end")
+            self.write_math(self.current["explanation"] or "(no explanation given)", clear=False)
             self.current = None
             self.set_answer_controls(False)
 
