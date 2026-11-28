@@ -1,0 +1,128 @@
+# Sprint Study
+
+Notes for AP/AICE classes, plus a free **SAT Practice Generator** app that writes new SAT-style practice questions with AI.
+
+- **Website:** open `index.html` for the AP/AICE notes.
+- **SAT Practice app:** `SAT Questions.py`. Setup steps are below.
+
+---
+
+## SAT Practice Generator
+
+A desktop app that opens in its own window. Pick a section, topic and difficulty, and it writes a new SAT-style question. Answer A–D, check your answer, and read the explanation.
+
+- Works with almost any AI provider. **Groq and Gemini are free.**
+- Paste SAT problems you already have, and it writes new ones in the same style.
+- Keeps score and avoids repeating questions.
+
+### 1. Install Python (one time)
+
+Open **PowerShell** (press the Windows key, type `PowerShell`, press Enter) and check whether Python is installed:
+
+```powershell
+python --version
+```
+
+If you see `Python 3.9` or newer, skip to step 2. Otherwise, install it with:
+
+```powershell
+winget install Python.Python.3.12
+```
+
+Or download it from [python.org/downloads](https://www.python.org/downloads/). On the first installer screen, tick **"Add python.exe to PATH"**. Close and reopen PowerShell afterwards.
+
+### 2. Install the one library it needs (one time)
+
+```powershell
+pip install requests
+```
+
+### 3. Download this project (one time)
+
+**Option A, no Git needed:** on this GitHub page, click the green **Code** button, then **Download ZIP**. Right-click the ZIP in your Downloads folder and choose **Extract All**.
+
+**Option B, with Git:**
+
+```powershell
+git clone https://github.com/Aariz-S123/sprint-study.git
+```
+
+### 4. Run the app
+
+Go to the project folder. Change the path if you saved it somewhere else; with the ZIP it's usually this:
+
+```powershell
+cd "$HOME\Downloads\sprint-study-main\sprint-study-main"
+```
+
+If you used `git clone`, use `cd sprint-study` instead.
+
+Then start the app:
+
+```powershell
+python "SAT Questions.py"
+```
+
+PowerShell says **"SAT Practice Generator opened in its own window."** and the app pops up. You can close PowerShell; the app keeps running.
+
+> **Shortcut:** after the first time, you can double-click `SAT Questions.py` in File Explorer instead. A black box may flash for a second before the window opens.
+
+### 5. First-time setup: connect a free AI key
+
+The first time, a setup window asks for an API key.
+
+**Free option: Groq (fastest)**
+1. Go to [console.groq.com/keys](https://console.groq.com/keys) and sign in (a Google account works).
+2. Click **Create API Key**, type any name, and click **Submit**.
+3. Click **Copy**. Groq only shows the key once.
+4. In the app, click **Paste**, then **Save and test**.
+
+**Free option: Google Gemini**
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with Google.
+2. Click **Create API key** and copy it.
+3. In the app, click **Paste**, then **Save and test**.
+
+Leave **Provider** on **"Auto-detect from my key"** and the app works out which provider your key is from. It also works with OpenAI, Claude, Mistral, DeepSeek, OpenRouter, xAI Grok, Together, Cohere, Ollama (runs on your computer, no key), or any other OpenAI-compatible API.
+
+Your key is saved in your user folder (`.sat_questions_config.json`), **not** in this project, so it never gets uploaded to GitHub. Never paste your key into the code or share it.
+
+### 6. Using the app
+
+1. Choose a **Section**, **Topic** and **Difficulty**, then click **New question**.
+2. Pick **A**, **B**, **C** or **D**, then click **Check answer**. Or click **Show answer** to skip to the explanation.
+3. **My example problems:** paste SAT problems you already have, or click **Load from file…** to load `.txt` files. Put a line with `---` between problems. With **"Base new questions on my example problems"** ticked, new questions copy their style, format and difficulty, with new content.
+4. **API key:** switch to a different key or provider at any time.
+
+### Useful commands
+
+Switch to a different key or provider (forgets the saved one):
+
+```powershell
+python "SAT Questions.py" --reset
+```
+
+Run attached to PowerShell, so error messages show up there:
+
+```powershell
+python "SAT Questions.py" --here
+```
+
+Use a specific model for one session, e.g. a slower but higher-quality Gemini model:
+
+```powershell
+$env:SAT_MODEL = "gemini-3.6-flash"; python "SAT Questions.py"
+```
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `python is not recognized` | Install Python (step 1), tick **"Add python.exe to PATH"**, and reopen PowerShell. |
+| `ModuleNotFoundError: No module named 'requests'` | Run `pip install requests`. |
+| `can't open file 'SAT Questions.py'` | You're in the wrong folder. `cd` into the folder that contains `SAT Questions.py` (run `dir` to check). |
+| The window doesn't appear | Run `python "SAT Questions.py" --here` to see the error. Details are also saved in `.sat_questions_error.log` in your user folder. |
+| "Your API key was rejected" | Click **API key** in the app and paste the key again. Make sure you copied all of it. |
+| "usage limit" or "busy" messages | The free AI is busy or you've hit today's free limit. Wait a few minutes, or switch to Groq. |
+| Questions take a while | Usually 2–5 seconds on Groq or Gemini Flash-Lite. The gray line above the question shows what it's doing. "busy, trying…" means the AI service is overloaded. |
+
+> AI-written questions can contain invented facts or names in the passages. They're fine for practice, but don't treat them as real research.
