@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const html = require('node:fs').readFileSync(__dirname + '/../index.html', 'utf8');
-const source = html.split('<script>')[1].split('</script>')[0];
+const source = ["study.js","practice.js"].map(file => require("node:fs").readFileSync(__dirname + "/../" + file, "utf8")).join("\n");
 new vm.Script(source);
 const valid = 'QUESTION: Two plus two?\nA) 1\nB) 2\nC) 3\nD) 4\ncontinued\nANSWER: D\nEXPLANATION: Two pairs make four.';
 function setup() {
@@ -81,4 +80,71 @@ test('interrupted streams and token limits', async () => {
     const stream = data => new Response(data, {headers: {'Content-Type':'text/event-stream'}});
     await assert.rejects(c.readStream(stream('data: {"choices":[]}\n'), () => {}));
     await assert.rejects(c.readStream(stream('data: {"choices":[{"finish_reason":"length"}]}\n'), () => {}));
+});
+
+test('all eight sample questions have valid choices and answers', () => {
+    const {ctx:c} = setup();
+    const topics = vm.runInContext('topics', c);
+    for (const [section, names] of Object.entries(topics)) {
+        for (const topic of names) {
+            const q = c.builtIn(section, topic);
+            const parsed = c.validateQuestion(q.question + '\nANSWER: ' + q.letter + '\nEXPLANATION: ' + q.explanation);
+            assert.equal(parsed.letter, q.letter);
+        }
+    }
+});
+
+test('streak uses local days across year boundaries and allows today to be unfinished', () => {
+    const {ctx:c} = setup();
+    const days = {'2026-12-30':2, '2026-12-31':3};
+    assert.equal(c.streak(days, new Date(2027,0,1)), 2);
+    assert.equal(c.streak(days, new Date(2027,0,2)), 0);
+    days['2027-01-01'] = 1;
+    assert.equal(c.streak(days, new Date(2027,0,1)), 3);
+});
+
+test('notebook deduplicates misses, schedules reviews and resets after a lapse', () => {
+    const {ctx:c} = setup();
+    const q = c.builtIn('Math','Algebra');
+    c.recordAttempt(q,'A');
+    c.recordAttempt(q,'C');
+    assert.equal(c.dueItems().length,1);
+    const entry = c.dueItems()[0];
+    assert.equal(entry.choice,'C');
+    c.recordAttempt(q,'B');
+    assert.equal(entry.due,c.day(1));
+    c.recordAttempt(q,'B');
+    assert.equal(entry.stage,1);
+    entry.due = c.day();
+    c.recordAttempt(q,'B');
+    assert.equal(entry.due,c.day(3));
+    c.recordAttempt(q,'A');
+    assert.equal(entry.stage,0);
+    assert.equal(c.dueItems().length,1);
+    const saved = JSON.parse(c.localStorage.getItem('study-v1'));
+    assert.equal(saved.days[c.day()],6);
+    assert.equal(saved.stats.Algebra.right,3);
+    assert.equal(saved.recent.length,5);
+});
+
+test('adaptive levels use the latest five attempts per topic', () => {
+    const {ctx:c} = setup();
+    const q = c.builtIn('Math','Algebra');
+    assert.equal(c.adaptive('Algebra'),'Medium');
+    for (let i=0;i<3;i++) c.recordAttempt(q,'C');
+    assert.equal(c.adaptive('Algebra'),'Easy');
+    for (let i=0;i<5;i++) c.recordAttempt(q,'B');
+    assert.equal(c.adaptive('Algebra'),'Hard');
+    assert.equal(c.adaptive('Advanced Math'),'Medium');
+    assert.notEqual(c.pickTopic('Math'),'Algebra');
+});
+
+test('late answers cannot be scored even before the next timer tick', () => {
+    const {ctx:c,el} = setup();
+    c.clearInterval = () => {};
+    c.drawDashboard = () => {};
+    vm.runInContext("timer={end:0,set:[1,2,3,4],right:1,answered:2};currentQuestion={letter:'A'};selectedLetter='A'", c);
+    c.checkAnswer(false);
+    assert.match(el('sat-status').textContent,/1\/4 correct · 2 unanswered/);
+    assert.ok(!c.localStorage.getItem('satScore'));
 });

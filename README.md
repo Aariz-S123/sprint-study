@@ -5,17 +5,27 @@ Notes for AP/AICE classes, plus a free **SAT Practice Generator** app that write
 - **Website:** open `index.html` for the AP/AICE notes and the online SAT Practice tab.
 - **SAT Practice app:** `SAT Questions.py`. Setup steps are below.
 
+## Study dashboard
+
+Keep `index.html`, `study.css`, `study.js` (progress, reviews and sample sets) and `practice.js` (AI and grading) together. Open the site and select **Practice now** for a free question. Search AP notes by subject or keyword.
+
+- **Overview** shows accuracy, your local calendar-day streak, a daily goal, topic accuracy and the last five attempts. Select a topic to practice it. The existing overall score is preserved. Historical attempts without dates or topics cannot be broken down retroactively.
+- **SAT practice** includes eight built-in questions, one per topic. A timed mini set uses the four samples for the selected section with immediate feedback. Math gets six minutes and Reading and Writing gets five. Switching tabs keeps the timer running. Reloading ends the set. Only checked answers count toward progress, including retries. Press A–D to choose and Enter to check.
+- **Adaptive** adjusts generated questions using up to five recent attempts per topic. It starts at medium. After three attempts, accuracy below 50% gives easy questions and at least 80% gives hard ones. **Any topic** starts with unseen topics and then favors low accuracy.
+- **Mistakes** saves missed questions with your answer and the explanation. Misses are due immediately. Correct reviews on or after the due date schedule the next review in 1, 3, 7 and then 14 days. A miss resets the interval. Remove an entry to stop reviews without changing the score.
+- Progress, mistakes and the theme stay in the current browser profile. Other people using the same profile can see them. Clearing site data erases them. The Python desktop app has separate settings and progress.
+
 ## SAT Practice on the website
 
 The website's **SAT Practice** tab writes questions right in the browser, with math formatted in LaTeX (rendered by KaTeX).
 
 1. Open the **SAT Practice** tab.
-2. Under **Step 1: Connect a free AI key**, get a free key from [Groq](https://console.groq.com/keys) or [Gemini](https://aistudio.google.com/apikey), paste it in, and click **Save key**.
-3. Pick a section, topic and difficulty, then click **Generate Practice Question**. Choose an answer and click **Check answer**.
+2. Under **Connect an AI key for custom questions**, get a free key from [Groq](https://console.groq.com/keys) or [Gemini](https://aistudio.google.com/apikey), paste it in, and click **Save key**.
+3. Pick a section, topic and difficulty, then click **Generate AI question**. Choose an answer and click **Check answer**.
 
 Keys last for the current tab session by default. The first time you open this version, any key saved by the previous version moves into the current session. To keep a key across sessions, paste it again, select **Remember on this device**, and save it. Avoid this option on shared devices. Forget clears the saved key and this tab's copy. Close other open practice tabs to end their sessions.
 
-Both apps check the question, four distinct choices, answer letter and explanation before enabling grading. Math requires a separate AI solution that agrees with the answer key. This uses an extra provider request and can still miss mistakes. If verification fails, generate again. The desktop app tries up to three questions automatically.
+Both apps check the question, four distinct choices, answer letter and explanation before enabling grading. AI-generated math requires a separate AI solution that agrees with the answer key. This uses an extra provider request and can still miss mistakes. If verification fails, generate again. The desktop app tries up to three questions automatically.
 
 ---
 
