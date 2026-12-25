@@ -18,7 +18,10 @@
 </head>
 <body>
 <header><strong><span class="mark">↗︎</span> Sprint Study</strong>
-<button id="theme" class="quiet" onclick="toggleTheme()">Dark mode</button></header>
+<div class="site-actions">
+    <button class="quiet" id="feedback-open" aria-haspopup="dialog">Feedback</button>
+    <button id="theme" class="quiet" onclick="toggleTheme()">Dark mode</button>
+</div></header>
 <nav aria-label="Study areas">
     <button class="nav-tab active" data-tab="home" onclick="switchTab('home')">Overview</button>
     <button class="nav-tab" data-tab="sat-practice" onclick="switchTab('sat-practice')">SAT practice</button>
@@ -172,6 +175,44 @@
     <p>Shortcuts · A–D to choose · Enter to check</p>
 </div>
 </main>
+<dialog id="feedback" aria-labelledby="feedback-heading">
+    <form id="feedback-form" action="https://github.com/Aariz-S123/sprint-study/issues/new"
+          method="get" target="_blank" rel="noopener noreferrer" autocomplete="off">
+        <div class="feedback-row">
+            <h2 id="feedback-heading">Share feedback</h2>
+            <button class="quiet" id="feedback-close" type="button" aria-label="Close feedback">✕</button>
+        </div>
+        <p>Review your draft on GitHub before posting. You’ll need a GitHub account. Posted issues are public and show your username.</p>
+        <p class="privacy">Leave out names, email addresses, school details, passwords and API keys. Your draft will appear in the GitHub URL.</p>
+        <label for="feedback-type">Feedback type</label>
+        <select id="feedback-type" autofocus>
+            <option>Bug report</option>
+            <option>Suggestion</option>
+        </select>
+        <label for="feedback-area">Where on the site?</label>
+        <select id="feedback-area">
+            <option>Overview</option>
+            <option>SAT practice</option>
+            <option>Mistakes</option>
+            <option>AP notes</option>
+            <option>Other</option>
+        </select>
+        <label for="feedback-title">Short summary</label>
+        <input id="feedback-title" required maxlength="90" placeholder="Summarize in one sentence">
+        <label id="feedback-prompt" for="feedback-body">What happened?</label>
+        <textarea id="feedback-body" required maxlength="700" rows="5" aria-describedby="feedback-hint"></textarea>
+        <small id="feedback-hint"></small>
+        <input type="hidden" name="title">
+        <input type="hidden" name="body">
+        <div class="feedback-row">
+            <button type="submit">Review on GitHub ↗︎</button>
+            <button class="quiet" type="button" id="feedback-copy">Copy draft</button>
+            <button class="link-btn" type="reset">Clear</button>
+        </div>
+        <small id="feedback-status" role="status">No GitHub account? Copy your draft to share it with a site maintainer.</small>
+    </form>
+</dialog>
+<script src="feedback.js"></script>
 <script src="study.js"></script>
 <script src="practice.js"></script>
 </body>
