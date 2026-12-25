@@ -13,7 +13,9 @@ The website's **SAT Practice** tab writes questions right in the browser, with m
 2. Under **Step 1: Connect a free AI key**, get a free key from [Groq](https://console.groq.com/keys) or [Gemini](https://aistudio.google.com/apikey), paste it in, and click **Save key**.
 3. Pick a section, topic and difficulty, then click **Generate Practice Question**. Choose an answer and click **Check answer**.
 
-Each visitor uses their own key. It's saved only in their browser and sent only to the AI provider they pick, never to this website.
+Keys last for the current tab session by default. The first time you open this version, any key saved by the previous version moves into the current session. To keep a key across sessions, paste it again, select **Remember on this device**, and save it. Avoid this option on shared devices. Forget clears the saved key and this tab's copy. Close other open practice tabs to end their sessions.
+
+Both apps check the question, four distinct choices, answer letter and explanation before enabling grading. Math requires a separate AI solution that agrees with the answer key. This uses an extra provider request and can still miss mistakes. If verification fails, generate again. The desktop app tries up to three questions automatically.
 
 ---
 
@@ -141,3 +143,7 @@ $env:SAT_MODEL = "gemini-3.6-flash"; python "SAT Questions.py"
 | Questions take a while | Usually 2–5 seconds on Groq or Gemini Flash-Lite. The gray line above the question shows what it's doing. "busy, trying…" means the AI service is overloaded. |
 
 > AI-written questions can contain invented facts or names in the passages. They're fine for practice, but don't treat them as real research.
+
+## Offline regression tests
+
+From the repository root, run `node --test tests/web.test.js` with Node 20+ and `python -B -m unittest discover -s tests` with Python 3. Tests simulate provider responses without API keys.
