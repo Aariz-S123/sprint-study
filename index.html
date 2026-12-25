@@ -423,12 +423,13 @@
                     <label for="key-input">API key</label>
                     <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
                 </div>
+                <label><input type="checkbox" id="remember-key"> Remember on this device</label>
                 <div class="key-actions">
                     <button class="check-answer-btn" type="button" onclick="saveKey()">Save key</button>
                     <button class="link-btn" type="button" onclick="forgetKey()">Forget key</button>
                     <span id="key-status" class="key-status"></span>
                 </div>
-                <p class="key-note">Your key is saved only in this browser and is sent only to the AI provider you pick, never to this website.</p>
+                <p class="key-note">By default your key lasts for this tab session. Remember saves it in this browser across sessions. Avoid this on shared devices. Only your selected provider receives the key.</p>
             </div>
         </details>
 
@@ -467,7 +468,7 @@
 <script>
     // ---------------------------------------------------------------
     // SAT practice: runs entirely in the visitor's browser with their
-    // own API key (saved in localStorage). Math is written in LaTeX by
+    // own API key (session only by default). Math is written in LaTeX by
     // the AI and rendered with KaTeX.
     // ---------------------------------------------------------------
     const topics = {
@@ -538,11 +539,22 @@
         return best;
     }
 
+    let keyRevision = 0;
+
+    function clearKeys() {
+        for (const store of [localStorage, sessionStorage]) {
+            for (const name of ['satKey', 'satProvider', 'satModel', 'satRemember']) {
+                store.removeItem(name);
+            }
+        }
+    }
+
     function getSettings() {
-        const key = localStorage.getItem('satKey');
-        const provider = localStorage.getItem('satProvider');
+        const store = sessionStorage.getItem('satKey') ? sessionStorage : localStorage;
+        const key = store.getItem('satKey');
+        const provider = store.getItem('satProvider');
         if (!key || !PROVIDERS[provider]) return null;
-        return { key, provider, model: localStorage.getItem('satModel') || PROVIDERS[provider].model };
+        return { key, provider, store, model: store.getItem('satModel') || PROVIDERS[provider].model };
     }
 
     function setKeyStatus(text, ok) {
@@ -553,6 +565,7 @@
 
     function refreshKeyPanel() {
         const s = getSettings();
+        document.getElementById('remember-key').checked = s?.store === localStorage;
         const summary = document.getElementById('key-summary');
         if (s) {
             summary.textContent = `AI key connected: ${PROVIDERS[s.provider].name} (click to change)`;
@@ -587,26 +600,35 @@
             setKeyStatus("Couldn't tell which provider this key is from. Pick it in the Provider list.", false);
             return;
         }
+        const revision = ++keyRevision;
+        const remember = document.getElementById('remember-key').checked;
         setKeyStatus('Checking the key...', true);
         try {
             await listModels({ key, provider });
         } catch (e) {
+            if (revision !== keyRevision) return;
             if (e.status === 400 || e.status === 401 || e.status === 403) {
                 setKeyStatus('The provider rejected that key. Make sure you copied all of it.', false);
                 return;
             }
             // Some providers don't allow listing models from a browser; the key may still work.
         }
-        localStorage.setItem('satKey', key);
-        localStorage.setItem('satProvider', provider);
-        localStorage.removeItem('satModel');
+        if (revision !== keyRevision) return;
+        clearKeys();
+        const store = remember ? localStorage : sessionStorage;
+        if (remember) store.setItem('satRemember', 'yes');
+        store.setItem('satProvider', provider);
+        store.setItem('satKey', key);
         document.getElementById('key-input').value = '';
         setKeyStatus('Saved! You can generate questions now.', true);
         refreshKeyPanel();
     }
 
     function forgetKey() {
-        ['satKey', 'satProvider', 'satModel'].forEach(k => localStorage.removeItem(k));
+        ++keyRevision;
+        clearKeys();
+        document.getElementById('remember-key').checked = false;
+        document.getElementById('key-input').value = '';
         setKeyStatus('Key removed from this browser.', true);
         refreshKeyPanel();
     }
@@ -717,6 +739,7 @@ EXPLANATION:
         const type = r.headers.get('Content-Type') || '';
         if (!type.includes('event-stream')) {
             const data = await r.json();
+            if (data.choices[0].finish_reason === 'length') throw new Error('Response cut off. Please generate again.');
             full = data.choices[0].message.content || '';
             onText(full);
             return full;
@@ -724,6 +747,7 @@ EXPLANATION:
         const reader = r.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
+        let finished = false;
         while (true) {
             const { done, value } = await reader.read();
             if (done) break;
@@ -734,13 +758,15 @@ EXPLANATION:
                 if (!line.startsWith('data:')) continue;
                 const payload = line.slice(5).trim();
                 if (payload === '[DONE]') return full;
-                try {
-                    const piece = ((JSON.parse(payload).choices || [{}])[0].delta || {}).content || '';
-                    if (piece) { full += piece; onText(full); }
-                } catch (e) { /* ignore partial lines */ }
+                const choice = JSON.parse(payload).choices?.[0];
+                if (choice?.finish_reason === 'stop') finished = true;
+                if (choice?.finish_reason === 'length') throw new Error('Response cut off. Please generate again.');
+                const piece = choice?.delta?.content || '';
+                if (piece) { full += piece; onText(full); }
             }
         }
-        return full;
+        if (finished || buffer.trim() === 'data: [DONE]') return full;
+        throw new Error('Stream interrupted. Please generate again.');
     }
 
     async function askAI(s, prompt, onText, onStatus) {
@@ -756,7 +782,7 @@ EXPLANATION:
                 onStatus(`${s.model} is busy or unavailable, trying ${m}...`);
                 const b = await send(s, m, prompt);
                 if (b.response && b.response.ok) {
-                    if (r.status === 404) localStorage.setItem('satModel', m);   // old model retired
+                    if (r.status === 404 && getSettings()?.key === s.key) s.store.setItem('satModel', m);   // old model retired
                     return readStream(b.response, onText);
                 }
             }
@@ -790,11 +816,25 @@ EXPLANATION:
         let last = null;
         for (const line of lines) {
             const m = line.match(/^\s*\(?([A-D])[).]\s*(.*)$/);
-            if (m && !(m[1] in choices)) { choices[m[1]] = m[2]; last = m[1]; }
-            else if (last && line.trim() && Object.keys(choices).length < 4) { choices[last] += ' ' + line.trim(); }
+            if (m && m[1] in choices) throw new Error('Repeated choice. Please generate again.');
+            if (m) { choices[m[1]] = m[2]; last = m[1]; }
+            else if (last && line.trim()) { choices[last] += ' ' + line.trim(); }
             else if (!last) { stem.push(line); }
         }
         return { stem: stem.join('\n').trim(), choices };
+    }
+
+    function validateQuestion(text) {
+        const parsed = splitAnswer(text);
+        const { stem, choices } = splitChoices(parsed.question);
+        const values = Array.from('ABCD', letter => choices[letter]?.trim());
+        if (!stem || !values.every(Boolean) || new Set(values).size !== 4 ||
+            !parsed.letter || !parsed.explanation ||
+            !/^\s*(?:correct\s+)?answer\s*:\s*\(?[A-D]\)?[.]?\s*explanation\s*:/im.test(text.replace(/\*\*/g, '')) ||
+            text.split(ANSWER_RE).length !== 2) {
+            throw new Error('Incomplete or ambiguous question. Please generate again.');
+        }
+        return parsed;
     }
 
     function tidyMath(text) {
@@ -917,7 +957,15 @@ EXPLANATION:
                 const box = document.getElementById('stream-box');
                 if (box) box.textContent = splitAnswer(text).question;
             }, msg => { status.textContent = msg; });
-            const parsed = splitAnswer(full);
+            const parsed = validateQuestion(full);
+            if (section === 'Math') {
+                status.textContent = 'Double-checking the answer...';
+                const result = await askAI(s, 'Solve independently. End with FINAL: A, B, C, D or NONE on its own line.\n' + parsed.question,
+                    () => {}, msg => { status.textContent = msg; });
+                if (result.trim().match(/(?:^|\n)FINAL:\s*([A-D])$/i)?.[1].toUpperCase() !== parsed.letter) {
+                    throw new Error('Could not confirm the math answer. Please generate again.');
+                }
+            }
             currentQuestion = parsed;
             rememberQuestion(section, parsed.question);
             showQuestion(parsed);
@@ -931,7 +979,20 @@ EXPLANATION:
     }
 
     // ---------------- start-up ----------------
+    function migrateKey() {
+        // Older versions persisted keys without an explicit choice.
+        if (localStorage.getItem('satRemember') !== 'yes' && localStorage.getItem('satKey')) {
+            const copy = !sessionStorage.getItem('satKey');
+            for (const name of ['satKey', 'satProvider', 'satModel']) {
+                const value = localStorage.getItem(name);
+                if (copy && value) sessionStorage.setItem(name, value);
+                localStorage.removeItem(name);
+            }
+        }
+    }
+
     (function init() {
+        migrateKey();
         const sel = document.getElementById('provider-select');
         sel.innerHTML = '<option value="auto">Auto-detect from my key</option>' +
             Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}">${p.name}</option>`).join('');
@@ -947,12 +1008,3 @@ EXPLANATION:
 </body>
 
 </html>
-
-
-
-
-
-
-
-
-
