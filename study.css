@@ -104,14 +104,12 @@ hr {border:none;border-top:1px solid var(--line);margin:22px 0}
 }
 
 .site-actions, .feedback-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#feedback {width:min(540px,94vw);max-height:90dvh;padding:clamp(16px,4vw,28px);border:1px solid var(--line);border-radius:18px;color:var(--text);background:var(--surface)}
-#feedback::backdrop {background:#081c18aa}
+#feedback {width:min(700px,96vw);height:min(1180px,94vh);height:min(1180px,94dvh);max-width:96vw;max-height:94dvh;padding:clamp(10px,2vw,22px);border:1px solid var(--line);border-radius:18px;color:var(--text);background:var(--surface)}
+#feedback[open] {display:flex;flex-direction:column;gap:10px}
 #feedback h2 {margin:0 auto 0 0}
-#feedback p {margin:12px 0;font-size:.92rem}
-#feedback .privacy {background:var(--soft);color:var(--text);padding:12px;border-radius:10px}
-#feedback textarea {font:inherit;color:inherit;display:block;width:100%;padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:10px;background:var(--paper);resize:vertical}
-#feedback small {margin:6px 0 14px}
-#feedback #feedback-status {margin:12px 0 0}
+#feedback::backdrop {background:#081c18aa}
+#feedback p {margin:0;font-size:.9rem}
+#feedback-frame {width:100%;flex:1;min-height:0;border:0;border-radius:10px;background:white;color-scheme:light}
 @media(max-width:480px) {
     header {flex-wrap:wrap;gap:8px;padding:16px 0 6px}
     .site-actions button {padding:9px;font-size:.82rem}

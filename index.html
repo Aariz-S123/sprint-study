@@ -176,41 +176,15 @@
 </div>
 </main>
 <dialog id="feedback" aria-labelledby="feedback-heading">
-    <form id="feedback-form" action="https://github.com/Aariz-S123/sprint-study/issues/new"
-          method="get" target="_blank" rel="noopener noreferrer" autocomplete="off">
-        <div class="feedback-row">
-            <h2 id="feedback-heading">Share feedback</h2>
-            <button class="quiet" id="feedback-close" type="button" aria-label="Close feedback">✕</button>
-        </div>
-        <p>Review your draft on GitHub before posting. You’ll need a GitHub account. Posted issues are public and show your username.</p>
-        <p class="privacy">Leave out names, email addresses, school details, passwords and API keys. Your draft will appear in the GitHub URL.</p>
-        <label for="feedback-type">Feedback type</label>
-        <select id="feedback-type" autofocus>
-            <option>Bug report</option>
-            <option>Suggestion</option>
-        </select>
-        <label for="feedback-area">Where on the site?</label>
-        <select id="feedback-area">
-            <option>Overview</option>
-            <option>SAT practice</option>
-            <option>Mistakes</option>
-            <option>AP notes</option>
-            <option>Other</option>
-        </select>
-        <label for="feedback-title">Short summary</label>
-        <input id="feedback-title" required maxlength="90" placeholder="Summarize in one sentence">
-        <label id="feedback-prompt" for="feedback-body">What happened?</label>
-        <textarea id="feedback-body" required maxlength="700" rows="5" aria-describedby="feedback-hint"></textarea>
-        <small id="feedback-hint"></small>
-        <input type="hidden" name="title">
-        <input type="hidden" name="body">
-        <div class="feedback-row">
-            <button type="submit">Review on GitHub ↗︎</button>
-            <button class="quiet" type="button" id="feedback-copy">Copy draft</button>
-            <button class="link-btn" type="reset">Clear</button>
-        </div>
-        <small id="feedback-status" role="status">No GitHub account? Copy your draft to share it with a site maintainer.</small>
-    </form>
+    <div class="feedback-row">
+        <h2 id="feedback-heading">Share feedback</h2>
+        <button class="quiet" id="feedback-close" type="button" aria-label="Close feedback" autofocus>✕</button>
+    </div>
+    <p>No sign-in needed. Responses go privately to Sprint Study through Google Forms.</p>
+    <iframe id="feedback-frame" title="Report a bug or suggest an improvement"
+            referrerpolicy="no-referrer"></iframe>
+    <small>Form not loading? <a id="feedback-link" target="_blank" rel="noopener noreferrer"
+        href="https://docs.google.com/forms/d/e/1FAIpQLSfTPOrvcBk7m03VKVX8M70zu1sEEgxrZUF5r0hA3CfFd0FnaA/viewform">Open Google Forms in a new tab</a></small>
 </dialog>
 <script src="feedback.js"></script>
 <script src="study.js"></script>

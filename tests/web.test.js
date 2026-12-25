@@ -149,45 +149,43 @@ test('late answers cannot be scored even before the next timer tick', () => {
     assert.ok(!c.localStorage.getItem('satScore'));
 });
 
-function feedbackForm() {
-    const fields = {};
-    const get = id => fields[id] ||= {value: '', setCustomValidity(message) { this.error = message; }};
-    const form = get('feedback-form');
-    form.elements = {namedItem: get};
-    form.reportValidity = () => !get('feedback-title').error && !get('feedback-body').error;
-    get('feedback').addEventListener = () => {};
-    get('feedback').showModal = () => {};
-    get('feedback-type').value = 'Bug report';
-    const document = {getElementById: get, querySelector: () => ({textContent: 'SAT practice'})};
-    vm.runInNewContext(require('node:fs').readFileSync(__dirname + '/../feedback.js', 'utf8'), {document});
-    get('feedback-open').onclick();
-    return {get, form};
+function feedbackDialog() {
+    const read = name => require('node:fs').readFileSync(__dirname + '/../' + name, 'utf8');
+    const html = read('index.html');
+    const href = html.match(/id="feedback-link"[^>]*href="([^"]+)"/)[1];
+    assert.match(href, /^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]+\/viewform$/);
+    assert.doesNotMatch(html, /<iframe[^>]*\ssrc=/);
+    const fields = {
+        feedback: {
+            showModal() { this.open = true; },
+            close() { this.open = false; },
+            addEventListener() {}
+        },
+        'feedback-frame': {hasAttribute(name) { return name in this; }},
+        'feedback-link': {href},
+        'feedback-open': {},
+        'feedback-close': {}
+    };
+    vm.runInNewContext(read('feedback.js'), {URL, document: {getElementById: id => fields[id]}});
+    return fields;
 }
 
-test('feedback rejects whitespace and formats both public issue types', () => {
-    const {get, form} = feedbackForm();
-    let prevented = false;
-    const event = {preventDefault() { prevented = true; }};
-    get('feedback-title').value = '   ';
-    get('feedback-body').value = '  First line\nSecond line  ';
-    form.onsubmit(event);
-    assert.ok(prevented);
-    get('feedback-title').value = ' Math & graphs? ';
-    for (const kind of ['Bug report','Suggestion']) {
-        prevented = false;
-        get('feedback-type').value = kind;
-        form.oninput();
-        form.onsubmit(event);
-        assert.equal(prevented,false);
-        assert.equal(get('title').value, '[' + kind + '] Math & graphs?');
-        assert.equal(get('body').value, 'Area: SAT practice\n\nFirst line\nSecond line');
-    }
+test('feedback opens the same public responder form as the fallback, only on demand', () => {
+    const fields = feedbackDialog();
+    const frame = fields['feedback-frame'];
+    assert.equal(frame.src, undefined);
+    fields['feedback-open'].onclick();
+    assert.equal(fields.feedback.open, true);
+    assert.equal(frame.src, fields['feedback-link'].href + '?embedded=true');
 });
 
-test('feedback provides manual instructions when clipboard access fails', async () => {
-    const {get} = feedbackForm();
-    get('feedback-title').value = 'New topic';
-    get('feedback-body').value = 'Please add graphs.';
-    await get('feedback-copy').onclick();
-    assert.match(get('feedback-status').textContent, /copy .* manually/);
+test('reopening feedback does not reload the embedded form', () => {
+    const fields = feedbackDialog();
+    fields['feedback-open'].onclick();
+    fields['feedback-close'].onclick();
+    assert.equal(fields.feedback.open, false);
+    // Any assignment to src, even the same URL, reloads the frame.
+    Object.defineProperty(fields["feedback-frame"], "src", {set() { assert.fail("frame reloaded"); }});
+    fields['feedback-open'].onclick();
+    assert.equal(fields.feedback.open, true);
 });
