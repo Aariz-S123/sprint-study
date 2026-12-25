@@ -418,12 +418,15 @@ def read_stream(r, on_text):
             try:
                 choice = (json.loads(payload).get("choices") or [{}])[0]
             except json.JSONDecodeError:
-                continue
+                raise ApiError("Malformed response. Please generate again.")
             piece = (choice.get("delta") or {}).get("content") or ""
             if piece:
                 parts.append(piece)
                 on_text(piece)
             finish = choice.get("finish_reason") or finish
+        else:
+            if not finish:
+                raise ApiError("Stream interrupted. Please generate again.")
     else:
         choice = r.json()["choices"][0]
         parts.append(choice["message"]["content"] or "")
@@ -492,11 +495,13 @@ def solve_check(cfg, question):
               "last line, write exactly FINAL: followed by the single letter of the correct choice, or "
               "FINAL: NONE if no choice is correct.\n\n" + question)
     try:
-        text, _ = ask_ai(cfg, prompt, lambda p: None, effort="medium")
+        text, cut_off = ask_ai(cfg, prompt, lambda p: None, effort="medium")
+        if cut_off:
+            return None
     except ApiError:
         return None
-    found = re.findall(r"FINAL\W*\(?\s*([A-D]|NONE)\b", text.upper())
-    return found[-1] if found else None
+    found = re.search(r"^FINAL:\s*([A-D]|NONE)$", text.strip().upper(), re.MULTILINE)
+    return found[1] if found and found.end() == len(text.strip()) else None
 
 
 # ---------------------------------------------------------- the prompt -----
@@ -580,6 +585,34 @@ def split_answer(text):
     question = remove_repeated_choices(question.replace("**", ""))
     explanation = explanation.replace("**", "").strip()
     return question.strip(), letter.group(1) if letter else None, explanation
+
+
+def validate_question(text, cut_off):
+    """Return only complete questions that can safely be scored."""
+    question, letter, explanation = split_answer(text)
+    parts = re.split(r"^[ \t]*\(?([A-D])[).]", question, flags=re.MULTILINE)
+    choices = [value.strip() for value in parts[2::2]]
+    markers = ANSWER_RE.split("\n" + text.replace("**", ""))
+    if (cut_off or not letter or not explanation or not parts[0].strip()
+            or sorted(parts[1::2]) != list("ABCD") or not all(choices)
+            or len(set(choices)) != 4 or len(markers) != 2
+            or not re.match(r"\s*\(?[A-D]\)?\.?\s*explanation\s*:", markers[1], re.I)):
+        raise ApiError("Incomplete or ambiguous question. Please generate again.")
+    return question, letter, explanation
+
+
+def generate_checked(cfg, section, prompt, on_text, status, reset):
+    for attempt in range(3):
+        parsed = validate_question(*ask_ai(cfg, prompt, on_text, status))
+        if section != "Math":
+            return parsed
+        status("Double-checking the answer...")
+        if solve_check(cfg, parsed[0]) == parsed[1]:
+            return parsed
+        if attempt < 2:
+            status("The answer didn't check out, so writing a new question...")
+            reset()
+    raise ApiError("Could not confirm the math answer after three attempts. Please generate again.")
 
 
 def remove_repeated_choices(question):
@@ -1180,47 +1213,29 @@ def run_app():
                     self.call(self.write, latex_to_unicode(visible))
                     shown[0] = len(visible)
 
+            def reset():
+                buffer.clear()
+                shown[0] = 0
+                self.call(self.write, "")
+
             def work():
-                status = lambda s: self.call(self.set_status, s)
-                for attempt in range(1, 4):
-                    full, cut_off = ask_ai(self.cfg, prompt, on_text, status)
-                    _, letter, _ = split_answer(full)
-                    if section != "Math" or not letter or cut_off:
-                        return full, cut_off, None
-                    # Math: have the AI solve its own question separately to catch mistakes.
-                    status("Double-checking the answer...")
-                    if solve_check(self.cfg, split_answer(full)[0]) == letter:
-                        return full, cut_off, True
-                    if attempt < 3:
-                        status("The answer didn't check out, so writing a new question...")
-                        buffer.clear()
-                        shown[0] = 0
-                        self.call(self.write, "")
-                return full, cut_off, False
+                return generate_checked(self.cfg, section, prompt, on_text,
+                                        lambda s: self.call(self.set_status, s), reset)
 
             def done(result, err):
                 self.gen_btn.config(state="normal")
                 if err:
                     self.set_status(str(err), BAD)
-                    if not buffer:
-                        self.write("Couldn't write a question.\n\n" + str(err))
+                    self.write("Couldn't write a question.\n\n" + str(err))
                     return
-                full, cut_off, verified = result
-                question, letter, explanation = split_answer(full)
+                question, letter, explanation = result
                 self.write_math(question)
-                if cut_off:
-                    self.write("\n\n[The answer was cut off. Try again.]", "bad", False)
                 remember_question(section, question)
                 self.current = {"letter": letter, "explanation": explanation}
                 self.set_answer_controls(True)
-                if not letter:
-                    for b in self.choice_btns:
-                        b.config(state="disabled")
-                note = {True: " Answer double-checked.",
-                        False: " Warning: the answer couldn't be double-checked, so it may be wrong.",
-                        None: ""}[verified]
-                self.set_status(f"Done in {time.time() - started:.0f} seconds with "
-                                f"{self.cfg['model']}.{note}", BAD if verified is False else MUTED)
+                note = " Answer double-checked." if section == "Math" else ""
+                self.set_status(f"Done in {time.time() - started:.1f} seconds with "
+                                f"{self.cfg['model']}.{note}", MUTED)
 
             self.in_background(work, done)
 
