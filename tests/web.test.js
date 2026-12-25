@@ -148,3 +148,46 @@ test('late answers cannot be scored even before the next timer tick', () => {
     assert.match(el('sat-status').textContent,/1\/4 correct · 2 unanswered/);
     assert.ok(!c.localStorage.getItem('satScore'));
 });
+
+function feedbackForm() {
+    const fields = {};
+    const get = id => fields[id] ||= {value: '', setCustomValidity(message) { this.error = message; }};
+    const form = get('feedback-form');
+    form.elements = {namedItem: get};
+    form.reportValidity = () => !get('feedback-title').error && !get('feedback-body').error;
+    get('feedback').addEventListener = () => {};
+    get('feedback').showModal = () => {};
+    get('feedback-type').value = 'Bug report';
+    const document = {getElementById: get, querySelector: () => ({textContent: 'SAT practice'})};
+    vm.runInNewContext(require('node:fs').readFileSync(__dirname + '/../feedback.js', 'utf8'), {document});
+    get('feedback-open').onclick();
+    return {get, form};
+}
+
+test('feedback rejects whitespace and formats both public issue types', () => {
+    const {get, form} = feedbackForm();
+    let prevented = false;
+    const event = {preventDefault() { prevented = true; }};
+    get('feedback-title').value = '   ';
+    get('feedback-body').value = '  First line\nSecond line  ';
+    form.onsubmit(event);
+    assert.ok(prevented);
+    get('feedback-title').value = ' Math & graphs? ';
+    for (const kind of ['Bug report','Suggestion']) {
+        prevented = false;
+        get('feedback-type').value = kind;
+        form.oninput();
+        form.onsubmit(event);
+        assert.equal(prevented,false);
+        assert.equal(get('title').value, '[' + kind + '] Math & graphs?');
+        assert.equal(get('body').value, 'Area: SAT practice\n\nFirst line\nSecond line');
+    }
+});
+
+test('feedback provides manual instructions when clipboard access fails', async () => {
+    const {get} = feedbackForm();
+    get('feedback-title').value = 'New topic';
+    get('feedback-body').value = 'Please add graphs.';
+    await get('feedback-copy').onclick();
+    assert.match(get('feedback-status').textContent, /copy .* manually/);
+});

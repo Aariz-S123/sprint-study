@@ -102,3 +102,18 @@ hr {border:none;border-top:1px solid var(--line);margin:22px 0}
     header {font-size:1.1rem}
     .quiet {padding:10px}
 }
+
+.site-actions, .feedback-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#feedback {width:min(540px,94vw);max-height:90dvh;padding:clamp(16px,4vw,28px);border:1px solid var(--line);border-radius:18px;color:var(--text);background:var(--surface)}
+#feedback::backdrop {background:#081c18aa}
+#feedback h2 {margin:0 auto 0 0}
+#feedback p {margin:12px 0;font-size:.92rem}
+#feedback .privacy {background:var(--soft);color:var(--text);padding:12px;border-radius:10px}
+#feedback textarea {font:inherit;color:inherit;display:block;width:100%;padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:10px;background:var(--paper);resize:vertical}
+#feedback small {margin:6px 0 14px}
+#feedback #feedback-status {margin:12px 0 0}
+@media(max-width:480px) {
+    header {flex-wrap:wrap;gap:8px;padding:16px 0 6px}
+    .site-actions button {padding:9px;font-size:.82rem}
+    #feedback .feedback-row button {padding:10px;font-size:.86rem;margin:0}
+}
