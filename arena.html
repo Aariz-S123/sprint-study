@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full test &amp; races · Sprint Study</title>
+<link rel="stylesheet" href="study.css">
+<style>
+body {max-width:1160px}
+header a {font-size:1rem;letter-spacing:0}
+header {border-bottom:1px solid var(--line);margin-bottom:24px}
+.row {display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.panel {max-width:840px;margin:auto}
+.banner {background:#123e35;padding:clamp(18px,4vw,42px);color:white;border-radius:20px;margin:14px 0}
+.banner p,.banner small {color:#def2e7}
+.banner small {letter-spacing:.14em}
+.banner button {background:#cef78c;color:#133629}
+.banner a {color:white}
+.row h2 {margin:0}
+h1 {font-size:clamp(2rem,4vw,3rem)}
+#clock {font-variant-numeric:tabular-nums;background:var(--soft);padding:6px 12px;border-radius:10px}
+#clock.urgent {background:var(--rose);color:var(--error)}
+#map {display:flex;flex-wrap:wrap;gap:5px;margin:16px 0}
+#map button {padding:8px;min-width:38px;border-radius:7px}
+#map .here {outline:2px solid var(--accent);outline-offset:1px}
+#map .flag {border-bottom:4px solid #db8e19}
+.answer-option {font-size:1rem}
+#prompt {white-space:pre-wrap}
+#tools {margin-bottom:10px}
+#tools button {padding:8px 12px}
+#calc {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:320px}
+#screen {display:block;font:1.4rem monospace;margin:8px 0}
+details article {margin:12px 0}
+fieldset {border:0;margin:12px 0;padding:0}
+dialog {border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:20px;max-width:min(92vw,490px)}
+dialog::backdrop {background:#051e19aa}
+.road {background:#1d3542;border-radius:14px;position:relative;margin:12px 0;padding:6px 65px 6px 0;overflow:hidden}
+.road::before {content:"";position:absolute;top:50%;left:0;right:0;border-top:2px dashed #9faeba}
+.road::after {content:"";position:absolute;top:0;bottom:0;right:4px;width:16px;background:repeating-conic-gradient(white 0 25%,#13212b 0 50%) 0/16px 16px}
+.car {position:relative;left:0;width:44px;height:36px;transition:left .5s ease-out;display:block}
+#track {padding:16px;background:var(--surface);border-radius:16px;margin-bottom:12px}
+#raceNote {min-height:26px}
+@media(prefers-reduced-motion:reduce){.car {transition:none}}
+@media(max-width:550px){header {font-size:1rem} header a {font-size:.88rem} button {padding:10px} .row {gap:6px}}
+</style>
+</head>
+<body>
+<header><strong><span class="mark">↗︎</span> Sprint Study</strong><a href="index.html">← Dashboard</a></header>
+<main class="panel">
+<p id="warning" role="alert"></p>
+<div id="app"></div>
+</main>
+<dialog id="confirm"><h2 id="confirmTitle"></h2><p id="message"></p>
+<div class="row"><button class="quiet" id="cancel">Go back</button><button id="accept">Continue</button></div></dialog>
+<script src="questions.js"></script>
+<script src="exam.js"></script>
+<script src="race.js"></script>
+<script>
+document.documentElement.classList.toggle('dark', localStorage.theme === 'dark' ||
+    (!localStorage.theme && matchMedia('(prefers-color-scheme:dark)').matches));
+if (location.search === '?race') Race.menu();
+else Exam.open();
+</script>
+</body>
+</html>
