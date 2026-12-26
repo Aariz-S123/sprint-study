@@ -5,6 +5,20 @@ Notes for AP/AICE classes, plus a free **SAT Practice Generator** app that write
 - **Website:** open `index.html` for the AP/AICE notes and the online SAT Practice tab.
 - **SAT Practice app:** `SAT Questions.py`. Setup steps are below.
 
+## Full practice test
+
+On Overview choose **Take the SAT**. One full run has two 27-question Reading and Writing modules (32 minutes each), a skippable 10-minute break, and two 22-question Math modules (35 minutes each). Five questions per Math module accept typed numbers or equivalent fractions. Use the basic calculator or your own permitted calculator. A module locks at submission or timeout. Start the next module yourself. Use one browser tab and return on the same device to resume.
+
+The original bank has 114 items. Retakes reshuffle items and answers, with numeric variants on some Math problems. Repeats are expected. At least 67% correct on a first module selects eight alternate items for that section’s challenge module. This is an approximate practice route, not an officially calibrated test. See the [College Board structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [official scoring overview](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
+
+Review answers, explanations and exact counts after all four modules. The optional interpretation of the raw result as a 400–1600 score uses 200 + 600 × accuracy for each section, rounded to the nearest ten. Every question counts equally. Do not use this estimate to predict an official SAT score. Starting over clears the previous attempt. Practice dashboard stats are separate.
+
+## Sprint Circuit
+
+Choose **Race an opponent**, select a course and race a bot at one of three speeds or search for an online opponent. First to five correct wins. Wrong answers impose a three-second delay. After two minutes the lead wins, with ties allowed. Races draw multiple-choice questions from the practice bank, so take the full test first if you want fresh material.
+
+Online play is experimental. It requires a second person searching on the same course, synchronized device clocks, access to the pinned MQTT.js client on jsDelivr and WebSocket access to the [public EMQX test relay](https://www.emqx.com/en/mqtt/public-mqtt5-broker) on port 8084. It times out after 45 seconds without a match. The relay and subscribers can see course, transient IDs, timing and progress. No student names, answers, API keys or chat messages are included. Signals are unauthenticated and can be forged. Use bots offline. A managed relay with authoritative scoring is recommended before competitive or high-volume use.
+
 ## Study dashboard
 
 - **Overview** shows accuracy, your local calendar-day streak, a daily goal, topic accuracy and the last five attempts. Select a topic to practice it. The existing overall score is preserved. Historical attempts without dates or topics cannot be broken down retroactively.
