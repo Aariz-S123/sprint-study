@@ -189,3 +189,41 @@ test('reopening feedback does not reload the embedded form', () => {
     fields['feedback-open'].onclick();
     assert.equal(fields.feedback.open, true);
 });
+
+const bank = require('../questions.js');
+
+test('both test routes yield 98 distinct, scorable questions with ten typed answers', () => {
+    for (const hard of [false,true]) {
+        for (let seed = 0; seed < 100; seed++) {
+            const modules = [0,1,2,3].map(i => bank.moduleQuestions(i,hard,seed));
+            assert.deepEqual(modules.map(m=>m.length),[27,27,22,22]);
+            assert.deepEqual(modules.map(m=>m.filter(q=>!q.choices).length),[0,0,5,5]);
+            const questions = modules.flat();
+            assert.equal(new Set(questions.map(q=>q.prompt)).size,98);
+            for (const q of questions) {
+                assert.ok(q.why && q.topic && q.prompt);
+                assert.ok(bank.correct(q,q.key), q.prompt);
+                assert.ok(!bank.correct(q,''));
+                if (q.choices) {
+                    assert.equal(new Set(q.choices).size,4,q.prompt);
+                    assert.equal(q.choices.filter(x=>bank.correct(q,x)).length,1);
+                }
+            }
+        }
+    }
+});
+
+test('typed answers accept equivalent numbers and reject malformed responses', () => {
+    const q = {key:'-2',choices:null};
+    for (const answer of ['-2','−2.0','-6/3']) assert.ok(bank.correct(q,answer));
+    for (const answer of ['','-2/0','2','-2+0','-2x']) assert.ok(!bank.correct(q,answer));
+});
+
+test('matched players get identical choices and the second module can change routes', () => {
+    for (const i of [1,3]) {
+        const standard = bank.moduleQuestions(i,false,12345);
+        assert.deepEqual(standard,bank.moduleQuestions(i,false,12345));
+        const hard = bank.moduleQuestions(i,true,12345);
+        assert.notDeepEqual(standard.map(q=>q.prompt),hard.map(q=>q.prompt));
+    }
+});
